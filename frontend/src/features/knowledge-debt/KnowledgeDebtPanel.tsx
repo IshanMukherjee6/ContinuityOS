@@ -1,0 +1,345 @@
+import React, { useEffect, useState } from "react";
+import "./knowledgeDebt.css";
+import { buildLocalFixtureReadiness } from "./mockData";
+import type {
+  HandoverSummaryInput,
+  KnowledgeRequirementView,
+  ReadinessReport,
+  RiskLevel,
+} from "./types";
+
+export interface KnowledgeDebtPanelProps {
+  /** Optional live API fetcher (`GET /readiness`). */
+  fetchReadiness?: () => Promise<ReadinessReport>;
+  /** Optional live API fetcher (`GET /requirements`). */
+  fetchRequirements?: (
+    departmentId?: string
+  ) => Promise<KnowledgeRequirementView[]>;
+  /** Optional local handovers from DemoContext for deterministic local scoring. */
+  handovers?: HandoverSummaryInput[];
+  /** Navigate to an existing handover detail page. */
+  onSelectHandover?: (handoverId: string) => void;
+  /** Launch handover creation pre-linked to a missing requirement. */
+  onCreateHandoverForRequirement?: (
+    departmentId: string,
+    requirementId: string
+  ) => void;
+  /** Optional explicit banner label distinguishing live AWS vs fictional fixtures. */
+  modeLabel?: string;
+}
+
+const RISK_LABEL: Record<RiskLevel, string> = {
+  critical: "Critical (<40%)",
+  high: "High Risk (40–59%)",
+  moderate: "Moderate (60–79%)",
+  ready: "Ready (>=80%)",
+  not_configured: "Not Configured",
+};
+
+export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
+  fetchReadiness,
+  fetchRequirements,
+  handovers,
+  onSelectHandover,
+  onCreateHandoverForRequirement,
+  modeLabel,
+}) => {
+  const [report, setReport] = useState<ReadinessReport | null>(null);
+  const [requirements, setRequirements] = useState<KnowledgeRequirementView[]>(
+    []
+  );
+  const [departmentFilter, setDepartmentFilter] = useState<string>("");
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const isLive = Boolean(fetchReadiness);
+
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      setLoading(true);
+      setError(null);
+      if (fetchReadiness) {
+        try {
+          const [rep, reqs] = await Promise.all([
+            fetchReadiness(),
+            fetchRequirements ? fetchRequirements() : Promise.resolve([]),
+          ]);
+          if (active) {
+            setReport(rep);
+            setRequirements(reqs);
+          }
+        } catch (err) {
+          if (active) {
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Failed to load Knowledge Debt report."
+            );
+          }
+        } finally {
+          if (active) setLoading(false);
+        }
+        return;
+      }
+
+      const local = buildLocalFixtureReadiness(handovers);
+      if (active) {
+        setReport(local.report);
+        setRequirements(local.requirements);
+        setLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [fetchReadiness, fetchRequirements, handovers]);
+
+  if (loading) {
+    return (
+      <section className="kd-card" aria-busy="true">
+        <p>Calculating Knowledge Debt and succession readiness...</p>
+      </section>
+    );
+  }
+
+  if (error || !report) {
+    return (
+      <section className="kd-card" role="alert">
+        <p>{error ?? "Knowledge Debt report unavailable."}</p>
+      </section>
+    );
+  }
+
+  const visibleRequirements = departmentFilter
+    ? requirements.filter((r) => r.department_id === departmentFilter)
+    : requirements;
+
+  return (
+    <section className="kd-root" aria-label="Knowledge Debt Dashboard">
+      <div className="kd-header">
+        <div>
+          <p className="eyebrow">{report.organisation_name}</p>
+          <h2>Knowledge Debt &amp; Succession Readiness</h2>
+          <p>
+            Deterministic measurement of required institutional knowledge backed
+            by successor acknowledgements.
+          </p>
+        </div>
+        <span className="kd-mode-pill">
+          {modeLabel ??
+            (isLive
+              ? "Live Backend Calculation"
+              : "Fictional Local Fixtures (Aster Robotics Society)")}
+        </span>
+      </div>
+
+      {/* KPI Summary */}
+      <div className="kd-kpi-grid">
+        <div className="kd-card">
+          <div className="kd-kpi-label">Overall Readiness</div>
+          <div className="kd-kpi-value">
+            {report.overall_readiness !== null
+              ? `${report.overall_readiness}%`
+              : "Not Configured"}
+          </div>
+          <span className="kd-risk-badge" data-risk={report.risk_level}>
+            {RISK_LABEL[report.risk_level]}
+          </span>
+        </div>
+
+        <div className="kd-card">
+          <div className="kd-kpi-label">Knowledge Debt</div>
+          <div className="kd-kpi-value kd-kpi-value--debt">
+            {report.knowledge_debt !== null
+              ? `${report.knowledge_debt}%`
+              : "N/A"}
+          </div>
+          <p>
+            {report.acknowledged_weight} / {report.total_weight} weight points
+            acknowledged
+          </p>
+        </div>
+
+        <div className="kd-card">
+          <div className="kd-kpi-label">Critical Unacknowledged Gaps</div>
+          <div className="kd-kpi-value kd-kpi-value--critical">
+            {report.missing_critical_requirements.length}
+          </div>
+          <p>Surfaced independently of aggregate score</p>
+        </div>
+      </div>
+
+      <div className="kd-formula">
+        <strong>Deterministic Formula:</strong> {report.formula}
+      </div>
+
+      {/* Department Readiness Comparison */}
+      <div className="kd-card">
+        <h3>Department Readiness Comparison</h3>
+        <div className="kd-dept-bars">
+          {report.departments.map((dept) => (
+            <div key={dept.department_id} className="kd-bar-row">
+              <div className="kd-bar-meta">
+                <strong>
+                  {dept.department_name}{" "}
+                  <span className="kd-risk-badge" data-risk={dept.risk_level}>
+                    {RISK_LABEL[dept.risk_level]}
+                  </span>
+                </strong>
+                <span>
+                  {dept.readiness_score !== null
+                    ? `${dept.readiness_score}% Ready · ${dept.knowledge_debt}% Debt (${dept.acknowledged_weight}/${dept.total_weight} pts)`
+                    : "Not Configured"}
+                </span>
+              </div>
+              <div
+                className="kd-bar-track"
+                role="progressbar"
+                aria-valuenow={dept.readiness_score ?? 0}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`${dept.department_name} readiness`}
+              >
+                <div
+                  className="kd-bar-fill"
+                  data-risk={dept.risk_level}
+                  style={{ width: `${dept.readiness_score ?? 0}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Missing Critical Requirements */}
+      <div className="kd-card">
+        <h3>Critical Knowledge Gaps</h3>
+        {report.missing_critical_requirements.length === 0 ? (
+          <p>All critical operational requirements are acknowledged.</p>
+        ) : (
+          <ul className="kd-critical-list">
+            {report.missing_critical_requirements.map((req) => (
+              <li key={req.requirement_id} className="kd-critical-item">
+                <div>
+                  <strong>{req.title}</strong>
+                  <small>
+                    {req.department_name} &middot; Weight: {req.weight} pts
+                    &middot; Current state: <strong>{req.status}</strong>
+                  </small>
+                </div>
+                {req.resolved_handover_id && onSelectHandover ? (
+                  <button
+                    type="button"
+                    className="kd-btn-sm"
+                    onClick={() => onSelectHandover(req.resolved_handover_id!)}
+                  >
+                    Review Handover
+                  </button>
+                ) : onCreateHandoverForRequirement ? (
+                  <button
+                    type="button"
+                    className="kd-btn-sm"
+                    onClick={() =>
+                      onCreateHandoverForRequirement(
+                        req.department_id,
+                        req.requirement_id
+                      )
+                    }
+                  >
+                    Document Gap
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Required Knowledge Table */}
+      {requirements.length > 0 && (
+        <div className="kd-card">
+          <div className="kd-filter-row">
+            <h3>Required Knowledge Checklist ({visibleRequirements.length})</h3>
+            <select
+              aria-label="Filter requirements by department"
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+            >
+              <option value="">All Departments</option>
+              {report.departments.map((d) => (
+                <option key={d.department_id} value={d.department_id}>
+                  {d.department_name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="kd-table-wrap">
+            <table className="kd-table">
+              <thead>
+                <tr>
+                  <th>Requirement</th>
+                  <th>Department</th>
+                  <th>Weight</th>
+                  <th>Criticality</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleRequirements.map((req) => (
+                  <tr key={req.requirement_id}>
+                    <td>
+                      <strong>{req.title}</strong>
+                      <small>{req.description}</small>
+                    </td>
+                    <td>{req.department_name}</td>
+                    <td>{req.weight}</td>
+                    <td>{req.critical ? "Critical" : "Standard"}</td>
+                    <td>
+                      <span className="badge" data-status={req.status}>
+                        {req.status}
+                      </span>
+                    </td>
+                    <td>
+                      {req.resolved_handover_id && onSelectHandover ? (
+                        <button
+                          type="button"
+                          className="quiet kd-btn-sm"
+                          onClick={() =>
+                            onSelectHandover(req.resolved_handover_id!)
+                          }
+                        >
+                          Open Handover
+                        </button>
+                      ) : onCreateHandoverForRequirement ? (
+                        <button
+                          type="button"
+                          className="quiet kd-btn-sm"
+                          onClick={() =>
+                            onCreateHandoverForRequirement(
+                              req.department_id,
+                              req.requirement_id
+                            )
+                          }
+                        >
+                          Create Handover
+                        </button>
+                      ) : (
+                        <span>{req.status}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
