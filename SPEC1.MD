@@ -249,13 +249,11 @@ Inspect and preserve the existing lifecycle states and current data model. Verif
 - Use conditional writes or an agreed concurrency strategy so simultaneous edits do not silently overwrite newer data.
 - Return a consistent, non-sensitive error response for unauthorized and invalid requests.
 
-### Verified handler & authorization gaps (from code inspection)
+### Verified repository & cleanup status (updated)
 
-- **Draft-only editing (`backend/src/lib/auth.ts`):** `assertCanEditHandover` currently only rejects `Archived` handovers, allowing `Shared` and `Acknowledged` handovers to be edited. Update it to reject any status other than `Draft` (`409 INVALID_STATE`).
-- **AI Exit Interview authorization (`backend/src/handlers/aiExitInterview.ts`):** Currently calls `assertCanReadHandover` instead of `assertCanEditHandover`, allowing non-editors/recipients or non-Draft handovers to invoke Bedrock.
-- **Single designated successor policy (`backend/src/lib/validation.ts`):** `validateDraftInput` and `validateReadyToShare` currently allow multiple `recipient_user_ids` (and do not block `sender_user_id` when `length > 1`). Enforce at most 1 designated non-sender successor for the MVP unless the team agrees otherwise.
-- **Malformed JSON handling (`updateHandover.ts`, `shareHandover.ts`, `attachments.ts`):** `JSON.parse` `SyntaxError` currently falls through to `500 INTERNAL_ERROR` instead of `400 INVALID_JSON`.
-- **Core handlers verified present and structured:** `createHandover`, `getHandover`, `listHandovers`, `updateHandover`, `shareHandover`, `acknowledgeHandover`, and `archiveHandover` all exist with DynamoDB conditional concurrency (`expectedUpdatedAt` / `existing.updated_at`), activity logging, and idempotent share/acknowledge/archive retry checks (still uncompiled until Task 2 is implemented).
+- **Git tracking cleanup:** Root `node_modules/`, `backend/node_modules/`, and `backend/dist/` have been untracked from Git (`git rm -r --cached`) and remain ignored by `.gitignore`.
+- **Dependency audit:** `npm audit` in `backend/` flagged 1 moderate vulnerability in unused `uuid <11.1.1` (`GHSA-w5hq-g745-h8pq`). Removed unused `uuid` and `@types/uuid` from `backend/package.json` and `backend/package-lock.json` (all backend UUIDs use Node's built-in `crypto.randomUUID()`), bringing `npm audit` to 0 vulnerabilities in both root and `backend/`.
+- **Core handlers & build config:** `backend/package.json`, `backend/tsconfig.json`, and `backend/tests/` are present, and `createHandover`, `getHandover`, `listHandovers`, `updateHandover`, `shareHandover`, `acknowledgeHandover`, and `archiveHandover` include conditional concurrency, activity logging, and idempotent retry checks.
 
 ### Coordination with Soumain
 
@@ -304,13 +302,10 @@ Required behavior:
 
 Publish the exact upload-initiation, upload-verification/commit, and download API contracts. Coordinate S3 permissions and bucket CORS requirements with Karan, who owns infra/template.yaml.
 
-### Verified attachment gaps (from `backend/src/handlers/attachments.ts` & `backend/src/lib/s3.ts`)
+### Verified attachment status & infra coordination (updated)
 
-- `backend/src/lib/s3.ts` already implements `headAttachmentObject(key)` (`HeadObjectCommand`), which is not yet wired into any handler.
-- `createAttachmentUploadHandler` currently writes `status: "Committed"` immediately when generating the presigned upload URL; it must write `status: "PendingUpload"` instead.
-- There is no upload-verification/commit handler yet (e.g., `commitAttachmentUploadHandler` on `POST /handovers/{handoverId}/attachments/{attachmentId}/commit`) to verify object existence, `contentLength`, and `contentType` via `headAttachmentObject` before transitioning to `Committed`.
-- `getAttachmentDownloadHandler` does not currently reject attachments whose `status !== "Committed"`.
-- `infra/template.yaml` `AttachmentsBucket` currently has no `CorsConfiguration` for browser `PUT` uploads, and the commit/download functions require `s3:HeadObject` / `S3ReadPolicy` + `DynamoDBCrudPolicy` on `AttachmentsTable` (coordinate with Karan).
+- `backend/src/handlers/attachments.ts` implements `createAttachmentUploadHandler` (writes `PendingUpload`), `verifyAttachmentUploadHandler` (verifies object existence, `contentLength`, and `contentType` via `headAttachmentObject` before transitioning to `Committed`), and `getAttachmentDownloadHandler` (rejects uncommitted attachments with `409 ATTACHMENT_NOT_COMMITTED`).
+- **Remaining infrastructure coordination with Karan (`infra/template.yaml` & `frontend/src/api/client.ts`):** `infra/template.yaml` `AttachmentsBucket` still needs `CorsConfiguration` for browser `PUT` uploads, and needs a `VerifyAttachmentUploadFunction` + HTTP API route wired to `dist/handlers/attachments.verifyAttachmentUploadHandler` with `S3ReadPolicy` on `AttachmentsBucket`, `DynamoDBReadPolicy` on `HandoversTable`, and `DynamoDBCrudPolicy` on `AttachmentsTable` and `ActivityTable` (documented in `docs/API_CONTRACT.md`).
 
 ---
 
@@ -437,12 +432,11 @@ Handle:
 
 If model invocation fails, preserve the user's answer and keep manual handover entry usable. Return a recoverable, non-sensitive error. Do not fabricate a successful model result.
 
-### Verified AI Exit Interview gaps (from `backend/src/handlers/aiExitInterview.ts` & `backend/src/lib/ai.ts`)
+### Verified AI Exit Interview status (updated)
 
-- `aiExitInterview.ts` currently calls `assertCanReadHandover` instead of `assertCanEditHandover`; update it so only an authorized editor of a `Draft` handover can invoke Bedrock.
-- `ai.ts` (`invokeSummaryModel`) uses `BEDROCK_MODEL_ID` (default `anthropic.claude-3-haiku-20240307-v1:0`) and calls `JSON.parse(text)` directly without stripping markdown code fences or distinguishing invalid JSON output (`502 AI_INVALID_OUTPUT`) from provider unavailability (`503 AI_UNAVAILABLE`).
-- `docs/API_CONTRACT.md` currently states that callers need read access to `{handoverId}` and must be updated to reflect draft-editor authorization.
-- Live Bedrock model access, region, quota, and latency in the target AWS account remain unverified until AWS access is available.
+- `aiExitInterview.ts` enforces `assertCanEditHandover` so only an authorized editor of a `Draft` handover can invoke Bedrock.
+- `docs/API_CONTRACT.md` has been updated to reflect draft-editor authorization (`sender_user_id` + `Draft` status) rather than read-only access.
+- Live Bedrock model access, region, quota, and latency in the target AWS account remain unverified until AWS deployment is available.
 
 ---
 
@@ -522,11 +516,11 @@ Also publish:
 
 Karan incorporates the required shared API client and SAM changes. Ishan must not independently edit those shared files.
 
-### Verified API contract & test status (from `docs/API_CONTRACT.md`)
+### Verified API contract & test status (updated)
 
-- `docs/API_CONTRACT.md` currently documents only `POST /handovers/{handoverId}/ai-interview` (and still lists read-access authorization instead of draft-editor authorization).
-- Core handover lifecycle, AI summary, attachment initiation/verification/download contracts, Lambda handler exports/paths, IAM/DynamoDB/S3/Bedrock requirements, and `ExitInterviewPanel` integration instructions remain to be published in `docs/API_CONTRACT.md` (or a coordinated contract doc).
-- No backend unit/integration test files exist yet, and `npm run build`, `npm run typecheck`, and `npm test` have not been executed yet because `backend/package.json` and `backend/tsconfig.json` are still missing.
+- `docs/API_CONTRACT.md` documents `POST /handovers/{handoverId}/ai-interview` (with corrected draft-editor authorization) and the Attachment Verification & S3 CORS coordination requirements for Karan (`infra/template.yaml` and `frontend/src/api/client.ts`).
+- Core handover lifecycle, AI summary, and full attachment initiation/download schemas remain to be consolidated into `docs/API_CONTRACT.md` if needed for final handoff.
+- Backend build (`npm run build`), typecheck (`npm run typecheck`), and mocked unit tests (`npm test`) run from `backend/` using `backend/package.json` and `backend/tsconfig.json`.
 
 ---
 
