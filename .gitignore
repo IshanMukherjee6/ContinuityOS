@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.aws-sam/
+.aws/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+.npm-cache/
+.cache/
+coverage/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

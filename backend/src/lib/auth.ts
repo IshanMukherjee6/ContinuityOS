@@ -57,8 +57,8 @@ export function assertCanEditHandover(userId: string, handover: Handover): void 
   if (handover.sender_user_id !== userId) {
     throw new HttpError(403, "FORBIDDEN", "Only the sender can edit this handover.");
   }
-  if (handover.status === "Archived") {
-    throw new HttpError(409, "INVALID_STATE", "Archived handovers cannot be edited.");
+  if (handover.status !== "Draft") {
+    throw new HttpError(409, "INVALID_STATE", `Handovers in ${handover.status} state cannot be edited.`);
   }
 }
 

@@ -60,6 +60,11 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
         field: "recipient_user_ids",
         message: "recipient_user_ids must be an array of non-empty strings.",
       });
+    } else if (raw.recipient_user_ids.length > 1) {
+      errors.push({
+        field: "recipient_user_ids",
+        message: "At most one designated successor is supported for the MVP.",
+      });
     }
   }
   if (raw.expectedUpdatedAt !== undefined && typeof raw.expectedUpdatedAt !== "string") {
@@ -95,16 +100,17 @@ export function validateReadyToShare(handover: Handover): ValidationError[] {
   if (!handover.recipient_user_ids || handover.recipient_user_ids.length === 0) {
     errors.push({
       field: "recipient_user_ids",
-      message: "At least one recipient is required before sharing.",
+      message: "One designated successor is required before sharing.",
     });
-  }
-  if (
-    handover.recipient_user_ids.length === 1 &&
-    handover.recipient_user_ids[0] === handover.sender_user_id
-  ) {
+  } else if (handover.recipient_user_ids.length > 1) {
     errors.push({
       field: "recipient_user_ids",
-      message: "Sender cannot share a handover with themselves as the sole recipient.",
+      message: "At most one designated successor is supported for the MVP.",
+    });
+  } else if (handover.recipient_user_ids.includes(handover.sender_user_id)) {
+    errors.push({
+      field: "recipient_user_ids",
+      message: "Sender cannot share a handover with themselves.",
     });
   }
   if (
