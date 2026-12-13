@@ -1,171 +1,119 @@
 # ContinuityOS
 
-> **A secure institutional-memory and succession-intelligence workspace for operational continuity.**
+> **People graduate. Knowledge shouldn't.**
 
-ContinuityOS helps organisations prepare, share, and acknowledge operational handovers so critical knowledge is less likely to disappear when experienced employees or leaders leave.
+ContinuityOS is an institutional-memory and succession-intelligence concept for teams that need to transfer operational knowledge when a person leaves a role. It is being developed for **AWS CodeQuest 2026 · Track 7 — Handover Vault**.
 
-**AWS CodeQuest 2026 · Track 7: Handover Vault**
+The goal is to make handovers understandable, traceable and actionable—not just a collection of files or chat messages.
 
-![ContinuityOS AWS architecture](./aws-architecture.svg)
+## Repository and implementation status
 
-[View the standalone AWS architecture diagram](./aws-architecture.svg)
+**Important:** This main branch is an earlier project scaffold containing the product specification, an AWS SAM template and a reference architecture diagram. It is not the complete integrated application.
 
-## The problem
+The integrated application and its implementation documentation are on the [integration/release branch](https://github.com/IshanMukherjee6/ContinuityOS/tree/integration/release). That branch's recorded checkpoint, b6b48c4, had 43 backend tests and 29 frontend tests passing, with SAM validation, linting, build and all 16 Lambda package checks reported as passing. Those results apply to that checkpoint, **not to this main branch**.
 
-Important operational knowledge often lives in people's heads, scattered documents, and informal conversations. When a key person leaves, successors may inherit responsibilities without the context, procedures, or relationships needed to perform them safely.
+No live AWS deployment is asserted by this README. A SAM template or a successful local build does not prove that resources have been deployed or that cloud integrations work.
 
-ContinuityOS provides a structured handover workspace and is designed to extend that workflow with knowledge-gap measurement, departure-impact analysis, and AI-assisted knowledge capture.
+## Product capabilities
 
-## Core capabilities
+The integrated release branch describes these workflows:
 
-### Secure handover lifecycle
-- Create and edit structured operational handovers.
-- Share a handover with a designated successor.
-- Allow the successor to review and acknowledge receipt.
-- Track handover status and activity history.
-- Attach supporting documents stored privately in Amazon S3.
+- **Structured handovers:** create, edit, share with a successor, acknowledge and archive operational knowledge.
+- **Knowledge Debt:** measure required knowledge still awaiting successor acknowledgement. Saving or sharing a handover does not count as transfer completion; acknowledgement does.
+- **Graduation Impact Simulator:** model departures and surface exposed processes and continuity risks.
+- **AI Exit Interview:** suggest follow-up questions and structured knowledge for an outgoing owner's review. Suggestions require human review; manual entry remains available.
+- **Attachment handling:** support private file storage and controlled upload/download workflows.
 
-### Knowledge Debt
-A deterministic view of required operational knowledge that is missing, incomplete, or not yet transferred and acknowledged. It is intended to make knowledge gaps visible and actionable.
+These are product capabilities of the integrated release; do not infer that every capability is implemented or runnable from this scaffold branch.
 
-### Graduation Impact Simulator
-A departure scenario for a selected person or role. Using available operational dependencies and knowledge records, it is intended to surface affected processes, risks, and corrective actions.
+## Architecture
 
-### AI Exit Interview
-An AI-assisted workflow intended to use Amazon Bedrock to suggest follow-up questions and structured knowledge from an outgoing person's answers. Generated content must be validated and reviewed by a human before it becomes authoritative handover information.
+The diagram below is the project's **reference architecture**, not evidence of a deployed environment.
 
-> **Implementation status:** The core handover workspace and AWS architecture below are based on the existing project README and project blueprint. Knowledge Debt, the Graduation Impact Simulator, and AI Exit Interview are product capabilities described in the project plan; verify their implementation in the current branch before presenting them as completed features. Amazon Bedrock is identified as optional / P1 in the existing technical README.
+![ContinuityOS AWS reference architecture](./aws-architecture.svg)
 
-## AWS architecture
+[Open the standalone architecture diagram](./aws-architecture.svg)
 
-The architecture diagram is available above and separately at [aws-architecture.svg](./aws-architecture.svg).
+The intended flow is:
 
-### Request and data flow
-
-1. A user accesses the React + TypeScript browser application.
+1. A React and TypeScript browser application provides the user interface.
 2. Amazon Cognito handles sign-in and issues identity tokens.
-3. The frontend sends authenticated requests to Amazon API Gateway (HTTP API) using its JWT authorizer.
-4. AWS Lambda performs server-side validation, authorisation, and business logic.
-5. Lambda reads and writes handover, attachment metadata, and activity records in Amazon DynamoDB.
-6. Supporting files are stored in a private Amazon S3 bucket and accessed through presigned URLs.
-7. Amazon Bedrock may optionally support AI summaries and missing-information suggestions (P1); generated output should be validated and confirmed by the user.
+3. Amazon API Gateway HTTP API validates JWTs through a Cognito authorizer.
+4. AWS Lambda performs server-side validation, authorization and application logic.
+5. Amazon DynamoDB stores handover and related application records.
+6. A private Amazon S3 bucket stores supporting attachments accessed through presigned URLs.
+7. Amazon Bedrock is an optional AI integration; availability, permissions and model compatibility must be verified before enabling it.
+8. AWS Amplify Hosting is shown as a planned frontend hosting option, subject to account availability.
 
-### AWS service responsibilities
+## Technology and AWS services
 
-| AWS service | Responsibility |
-|---|---|
-| Amazon Cognito | User sign-in and JWT identity |
-| Amazon API Gateway (HTTP API) | Authenticated API entry point with JWT authorizer |
-| AWS Lambda | Validation, authorisation, and application business logic |
-| Amazon DynamoDB | Handovers, attachment metadata, and activity records |
-| Amazon S3 | Private supporting attachments with presigned URL access |
-| Amazon Bedrock (optional / P1) | AI summary and missing-information suggestions |
-| AWS Amplify Hosting (planned) | Frontend hosting, subject to account availability |
-| AWS SAM | Infrastructure build and deployment |
+| Area | Technology / service | Intended responsibility |
+|---|---|---|
+| Frontend | React, TypeScript | Browser application |
+| Backend | AWS Lambda, Node.js, TypeScript | Server-side application logic |
+| API | Amazon API Gateway HTTP API | HTTP entry point and JWT authorization |
+| Identity | Amazon Cognito | User sign-in and identity tokens |
+| Database | Amazon DynamoDB | Handover and application records |
+| File storage | Amazon S3 | Private supporting attachments |
+| AI (optional) | Amazon Bedrock | AI-assisted summaries and suggestions |
+| Infrastructure | AWS SAM / CloudFormation | Infrastructure definition and deployment |
+| Hosting (planned) | AWS Amplify Hosting | Frontend hosting |
 
-## Technology stack
+The SAM template currently in this branch specifies the Node.js 20 Lambda runtime. The integrated release branch uses a newer application build and should be treated as its own version; do not mix configuration or setup commands between branches.
 
-| Layer | Technology |
-|---|---|
-| Frontend | React + TypeScript |
-| Backend | AWS Lambda, Node.js 20, TypeScript |
-| API and authentication | Amazon API Gateway (HTTP API), Amazon Cognito (JWT Authorizer) |
-| Data and file storage | Amazon DynamoDB, Amazon S3 (private bucket with presigned URLs) |
-| AI (P1) | Amazon Bedrock (optional, user-confirmed summary and missing-information suggestions) |
-| Infrastructure | AWS Serverless Application Model (SAM) |
+## Repository contents on this branch
 
-## Repository layout
+- SPEC.md — product and technical specification, proposed workflows, security checklist and implementation blueprint.
+- infra/template.yaml — AWS SAM infrastructure template for the initial Handover Vault scaffold.
+- aws-architecture.svg — reference architecture diagram.
+- README.md — project overview and branch status.
 
-The known infrastructure template path is `infra/template.yaml`. The full repository structure may include additional directories; check the current tree before relying on paths not listed here.
+The current infra/template.yaml references a backend/ CodeUri, but this branch does not contain the backend package/source tree required by that template. Consequently, the template is **not deployable from this branch as checked out**.
 
-```text
-.
-├── infra/
-│   └── template.yaml
-├── SPEC.md
-└── README.md
-```
+## Getting the integrated application
 
-## Setup and deployment
+To work with the integrated application rather than this scaffold, clone the integration/release branch:
 
-### Prerequisites
+    git clone --branch integration/release https://github.com/IshanMukherjee6/ContinuityOS.git
+    cd ContinuityOS
 
-- Node.js 20
-- npm
-- AWS CLI configured for the target AWS account
-- AWS SAM CLI
-- Access to the AWS resources and permissions required by the SAM template
+Use the setup, test and deployment instructions in that branch's README and [deployment runbook](https://github.com/IshanMukherjee6/ContinuityOS/blob/integration/release/docs/F08_DEPLOYMENT.md). Do not run deployment commands from this scaffold README against the integrated release without following its runbook.
 
-### 1. Clone the repository
+## Local development and verification
 
-```bash
-git clone https://github.com/IshanMukherjee6/ContinuityOS.git
-cd ContinuityOS
-```
+This main branch does not currently contain the frontend or backend package manifests, so it has no reproducible application install, development-server or test commands of its own.
 
-### 2. Build and deploy infrastructure and backend
+For integrated application setup and tests, use the integration/release branch instructions. Its reported 72 passing tests are local automated tests; they are not live AWS end-to-end verification.
 
-Run the following commands from the repository root:
+## Deployment status
 
-```bash
-sam build -t infra/template.yaml
-sam deploy --guided
-```
+**Live AWS deployment: not verified by this README.**
 
-Follow the SAM prompts and review the resources and permissions before confirming deployment.
+Before deploying any branch:
 
-### 3. Configure the frontend
+- Confirm account-owner and event-organiser approval, region, budget, service access and retention window.
+- Review the exact SAM template and change set, especially IAM permissions, API CORS/authentication, storage settings and any optional AI permissions.
+- Configure the approved frontend origin and Cognito settings.
+- Use temporary, least-privilege AWS credentials or roles; never commit credentials, tokens, passwords or secret-bearing environment files.
+- Test authentication, authorization, handover lifecycle and attachment access against the deployed environment.
+- Keep local mock/demo results separate from live AWS results.
 
-Set `VITE_API_BASE_URL` to the `ApiUrl` output from the SAM deployment. Configure the Cognito `UserPoolId` and `UserPoolClientId` using the values produced by the deployed stack and the exact configuration mechanism expected by the frontend.
+The integrated release branch contains the more detailed deployment runbook. A live deployment should only be claimed after the resources have actually been provisioned and the cloud acceptance checks have passed.
 
-Do not commit AWS credentials, passwords, access tokens, or secret-bearing environment files.
+## Security principles
 
-### 4. Local development
-
-Use the package scripts and environment-variable names defined by the current frontend and backend manifests. They are the source of truth; do not assume commands or configuration keys that are not present in the repository.
-
-If local development uses mock APIs or fictional seed data, label that mode clearly. Mock behaviour must never be represented as a live AWS integration, and production mode must not silently fall back to fake authentication.
-
-## Security and privacy
-
-- Require valid authentication for protected API operations.
-- Enforce record-level authorisation in backend code, not only in the UI.
-- Keep handover documents in a private S3 bucket.
-- Use scoped, short-lived presigned URLs where appropriate.
-- Validate attachment type and size.
-- Treat uploaded documents and AI output as untrusted input.
-- Validate generated AI structures and require user confirmation before saving.
+- Enforce record-level authorization in backend handlers, not only in the UI.
+- Keep handover documents in private object storage.
+- Use short-lived presigned URLs for authorized file access.
+- Validate uploaded file type and size; treat uploaded content as untrusted.
+- Treat AI output as untrusted suggestions and require human review before it becomes authoritative.
 - Use fictional demonstration data.
-- Never commit AWS keys, session tokens, passwords, API keys, or secret-bearing `.env` files.
+- Never commit AWS access keys, session tokens, passwords, API keys or secret-bearing environment files.
 - If a credential is exposed, revoke or rotate it; deleting the file alone is insufficient.
 
-## API and integration conventions
+## Project references
 
-The existing frontend API client, backend handlers, and [SPEC.md](./SPEC.md) are the authoritative references for current behaviour. Do not invent endpoint paths or request/response formats from this README. Coordinate API changes by agreeing on the HTTP method, route, request and response schemas, validation, authorisation, and error behaviour before implementing both sides.
-
-## Suggested demonstration flow
-
-Demonstrate only capabilities that are implemented and working in the current build:
-
-1. Sign in using the configured Cognito user.
-2. Create or open an operational handover.
-3. Add relevant structured information and supporting attachments.
-4. Share the handover with its intended successor.
-5. Sign in as the authorised successor and review the handover.
-6. Acknowledge receipt and show the resulting activity/status update.
-7. If implemented, demonstrate Knowledge Debt, a departure simulation, and the AI-assisted exit interview.
-8. Explain which AWS services were actually invoked during the demonstration.
-
-## Team workflow
-
-- Work on assigned feature branches and respect file ownership boundaries.
-- Coordinate shared API contracts and infrastructure changes before editing them.
-- Do not force-push or rewrite shared history.
-- Run relevant builds and tests before merging, and report actual results.
-- Disclose AI coding tools and third-party components actually used in the competition submission.
-
-## Further documentation
-
-- [Project specification](./SPEC.md)
-- [AWS architecture diagram](./aws-architecture.svg)
-
+- [Product and technical specification](./SPEC.md)
+- [AWS reference architecture](./aws-architecture.svg)
+- [Integrated application branch](https://github.com/IshanMukherjee6/ContinuityOS/tree/integration/release)
+- [Integrated release deployment runbook](https://github.com/IshanMukherjee6/ContinuityOS/blob/integration/release/docs/F08_DEPLOYMENT.md)
