@@ -2,7 +2,7 @@
 
 **Status:** Initial specification for the hackathon MVP  
 **Repository:** `IshanMukherjee6/AWS`  
-**Scope:** Specification only. This document does not create or prescribe an initial source-code scaffold.
+**Scope:** Specification and implementation blueprint only. This document defines target file paths, function signatures, and edge cases without writing source code.
 
 > **Important scope note:** The available project context identifies the product as “Handover Vault” and establishes that the team is building for AWS Code Quest. It does not contain a detailed problem statement, confirmed user research, or a list of existing implementation bugs. The product definition below is therefore an explicit MVP interpretation: a secure workspace for capturing, organizing, and transferring operational knowledge from one person/team to another. Items marked **TBD** must be confirmed by the team rather than treated as established facts.
 
@@ -519,3 +519,126 @@ The MVP is ready for demonstration when:
 - AWS event constraints in Section 15 are based on the AWS Code Quest Participant Handbook supplied in this project.
 - No detailed bug report, implementation inventory, or confirmed target-domain brief was present in the accessible repository/project materials at the time this specification was drafted.
 - Update this document when the team confirms the exact use case, changes a priority, or makes an architecture decision.
+
+---
+
+## 19. Implementation blueprint (File paths, function signatures, and edge cases)
+
+This section defines the target implementation surface for the MVP without prescribing or generating source code.
+
+### 19.1 Exact file paths to create or edit
+
+#### Documentation & infrastructure
+- `SPEC.md` — Product, architecture, and implementation specification.
+- `README.md` — Project overview, setup steps, tech stack, AWS services, and architecture diagram.
+- `infra/template.yaml` — AWS SAM template defining Cognito, API Gateway, Lambda functions, DynamoDB tables, S3 bucket, and IAM roles.
+
+#### Backend (`backend/src/`)
+- `backend/src/types/handover.ts` — Domain types (`Handover`, `HandoverStatus`, `PendingTask`, `Attachment`, `ActivityEvent`, `AiSummaryOutput`, `ApiError`).
+- `backend/src/lib/auth.ts` — Cognito JWT/claims extraction and object-level authorization guards.
+- `backend/src/lib/validation.ts` — Request payload and state-transition validators.
+- `backend/src/lib/dynamo.ts` — DynamoDB read/write/query data-access functions.
+- `backend/src/lib/s3.ts` — Private S3 presigned upload/download URL helpers.
+- `backend/src/lib/activity.ts` — Audit/activity event writer.
+- `backend/src/lib/ai.ts` — Amazon Bedrock (or server-side LLM) client and JSON schema validator (P1).
+- `backend/src/handlers/createHandover.ts` — Lambda handler for `POST /handovers`.
+- `backend/src/handlers/listHandovers.ts` — Lambda handler for `GET /handovers`.
+- `backend/src/handlers/getHandover.ts` — Lambda handler for `GET /handovers/{handoverId}`.
+- `backend/src/handlers/updateHandover.ts` — Lambda handler for `PATCH /handovers/{handoverId}`.
+- `backend/src/handlers/shareHandover.ts` — Lambda handler for `POST /handovers/{handoverId}/share`.
+- `backend/src/handlers/acknowledgeHandover.ts` — Lambda handler for `POST /handovers/{handoverId}/acknowledge`.
+- `backend/src/handlers/archiveHandover.ts` — Lambda handler for `POST /handovers/{handoverId}/archive`.
+- `backend/src/handlers/attachments.ts` — Lambda handlers for `POST /handovers/{handoverId}/attachments` and `GET /handovers/{handoverId}/attachments/{attachmentId}`.
+- `backend/src/handlers/generateAiSummary.ts` — Lambda handler for `POST /handovers/{handoverId}/ai-summary` (P1).
+
+#### Frontend (`frontend/src/`)
+- `frontend/src/api/client.ts` — Authenticated HTTP client wrapping API Gateway endpoints.
+- `frontend/src/auth/cognito.ts` — Cognito sign-in, sign-out, and token retrieval helpers.
+- `frontend/src/pages/SignInPage.tsx` — Authentication screen.
+- `frontend/src/pages/DashboardPage.tsx` — Incoming and outgoing handover lists with status badges.
+- `frontend/src/pages/HandoverFormPage.tsx` — Create/edit draft handover form with progressive validation.
+- `frontend/src/pages/HandoverDetailPage.tsx` — Structured handover review, attachments, and acknowledgement action.
+- `frontend/src/components/AiSuggestionsPanel.tsx` — Reviewable, user-confirmable AI summary/extraction panel (P1).
+
+---
+
+### 19.2 Function signatures
+
+#### Auth & authorization (`backend/src/lib/auth.ts`)
+- `getAuthenticatedUser(event: APIGatewayProxyEventV2): AuthenticatedUser`
+- `assertCanReadHandover(userId: string, handover: Handover): void`
+- `assertCanEditHandover(userId: string, handover: Handover): void`
+- `assertCanShareHandover(userId: string, handover: Handover): void`
+- `assertCanAcknowledgeHandover(userId: string, handover: Handover): void`
+- `assertCanArchiveHandover(userId: string, handover: Handover): void`
+
+#### Validation (`backend/src/lib/validation.ts`)
+- `validateDraftInput(payload: unknown): CreateOrUpdateHandoverInput`
+- `validateReadyToShare(handover: Handover): ValidationError[]`
+- `validateAttachmentRequest(input: CreateAttachmentInput): void`
+- `assertValidStatusTransition(current: HandoverStatus, next: HandoverStatus): void`
+
+#### Data access & storage (`backend/src/lib/dynamo.ts`, `s3.ts`, `activity.ts`)
+- `putHandover(handover: Handover): Promise<void>`
+- `getHandoverById(handoverId: string): Promise<Handover | null>`
+- `listHandoversBySender(senderUserId: string, status?: HandoverStatus): Promise<Handover[]>`
+- `listHandoversByRecipient(recipientUserId: string, status?: HandoverStatus): Promise<Handover[]>`
+- `updateHandoverRecord(handoverId: string, updates: Partial<Handover>, expectedUpdatedAt: string): Promise<Handover>`
+- `createPresignedUploadUrl(key: string, contentType: string, sizeBytes: number): Promise<string>`
+- `createPresignedDownloadUrl(key: string, fileName: string): Promise<string>`
+- `recordActivityEvent(event: Omit<ActivityEvent, "event_id" | "event_timestamp">): Promise<ActivityEvent>`
+
+#### Lambda handlers (`backend/src/handlers/*.ts`)
+- `createHandoverHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+- `listHandoversHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+- `getHandoverHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+- `updateHandoverHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+- `shareHandoverHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+- `acknowledgeHandoverHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+- `archiveHandoverHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+- `createAttachmentUploadHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+- `getAttachmentDownloadHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+- `generateAiSummaryHandler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2>`
+
+#### AI integration (`backend/src/lib/ai.ts`) — P1
+- `buildSanitizedAiPrompt(handover: Handover): string`
+- `invokeSummaryModel(prompt: string): Promise<unknown>`
+- `parseAndValidateAiOutput(rawOutput: unknown): AiSummaryOutput`
+
+#### Frontend API & UI (`frontend/src/`)
+- `apiRequest<T>(path: string, options?: RequestInit): Promise<T>`
+- `fetchHandovers(role: "incoming" | "outgoing"): Promise<Handover[]>`
+- `fetchHandoverDetail(handoverId: string): Promise<HandoverDetailResponse>`
+- `saveHandoverDraft(handoverId: string | null, input: CreateOrUpdateHandoverInput): Promise<Handover>`
+- `shareHandover(handoverId: string, recipientUserIds: string[]): Promise<Handover>`
+- `acknowledgeHandover(handoverId: string): Promise<Handover>`
+- `requestAiSummary(handoverId: string): Promise<AiSummaryOutput>`
+
+---
+
+### 19.3 Edge cases
+
+1. **Broken object-level authorization (IDOR):**
+   - Unrelated user requests `GET`, `PATCH`, `share`, `acknowledge`, or attachment download for another user's `handover_id` -> must return `403` (or non-disclosing `404`) without leaking existence or metadata.
+   - Client supplies a forged `sender_user_id` in request body -> ignored; backend derives `sender_user_id` exclusively from verified Cognito `sub`.
+2. **Invalid lifecycle state transitions:**
+   - Attempting to `acknowledge` a `Draft` or `Archived` handover -> reject with `409 Conflict`.
+   - Attempting to `share` a handover missing required fields (e.g., empty title, no `recipient_user_ids`, no pending tasks/context) -> reject with `400 Bad Request` listing missing fields.
+   - Sender attempts to `share` a handover with themselves as sole recipient -> reject with `400 Bad Request` (unless explicitly allowed for testing).
+3. **Idempotency & retry safety:**
+   - Repeated `POST /share` on an already `Shared` handover with the same recipient(s) -> return `200` with existing state without duplicating `shared` activity events.
+   - Repeated `POST /acknowledge` by the same authorized recipient -> return `200` with existing `acknowledged_at` timestamp and no duplicate activity event.
+4. **Concurrent updates:**
+   - Two tabs/requests edit the same draft simultaneously -> `expectedUpdatedAt` conditional write fails with `409 Conflict` so newer edits are not silently overwritten.
+   - Sender edits a `Shared` handover after sharing -> either block structural edits after sharing or record an `updated` activity event and clear/flag prior acknowledgement per confirmed policy.
+5. **Attachment security & failure modes:**
+   - Disallowed MIME type, executable extension, or file exceeding max size -> reject before issuing presigned upload URL.
+   - Presigned upload URL expires before client uploads, or client abandons upload -> attachment metadata must not appear as downloadable until verified/committed.
+   - Untrusted uploaded files (e.g., `.html`, `.svg`) -> presigned download URL must force `Content-Disposition: attachment` to prevent stored XSS.
+6. **AI / LLM failures & prompt injection (P1):**
+   - Bedrock/provider timeout, throttling (`429`), or access denial -> return recoverable error (`502`/`503`) while preserving the handover and allowing manual workflow to continue.
+   - Malformed JSON or extra/missing fields from model -> `parseAndValidateAiOutput` rejects and returns recoverable error; never persist unvalidated output.
+   - Prompt injection embedded in handover description/tasks -> treat handover fields strictly as untrusted data; never execute tool/system instructions from content.
+   - Unknown dates or task owners in source text -> output must keep `due_date: null` / unknown rather than fabricating values.
+7. **Secrets & sensitive data:**
+   - Handover text containing accidental tokens/keys -> warn user against storing secrets; never log raw handover bodies or AI prompts to CloudWatch.
