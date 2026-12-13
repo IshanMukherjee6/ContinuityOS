@@ -17,11 +17,14 @@ export interface Department {
 
 export interface SuccessionMember {
   member_id: string;
+  organisation_id: string;
   name: string;
   email: string;
   role_title: string;
   designation: "outgoing" | "incoming" | "coordinator";
   department_id: string;
+  /** Mapped Amazon Cognito `sub` UUID in deployed environments; null in local fixtures. */
+  cognito_sub: string | null;
 }
 
 export interface KnowledgeRequirement {

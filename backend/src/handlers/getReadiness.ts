@@ -1,6 +1,10 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import { calculateReadinessReport } from "../domain/knowledgeDebt";
-import { getAuthenticatedUser, HttpError } from "../lib/auth";
+import {
+  getAuthenticatedUser,
+  HttpError,
+  type AuthenticatedUser,
+} from "../lib/auth";
 import { DynamoSuccessionDataSource } from "../succession/dynamoRepository";
 import type { SuccessionDataSource } from "../succession/repository";
 
@@ -14,8 +18,10 @@ function jsonResponse(statusCode: number, body: unknown): APIGatewayProxyResultV
 
 export async function executeGetReadiness(
   dataSource: SuccessionDataSource,
+  user: AuthenticatedUser,
   departmentId?: string
 ) {
+  await dataSource.authorizeMember(user);
   const snapshot = await dataSource.loadSnapshot(departmentId);
   const scopedDepartments = departmentId
     ? snapshot.departments.filter((d) => d.department_id === departmentId)
@@ -34,10 +40,11 @@ export async function getReadinessHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    getAuthenticatedUser(event);
+    const user = getAuthenticatedUser(event);
     const departmentId = event.queryStringParameters?.departmentId;
     const report = await executeGetReadiness(
       new DynamoSuccessionDataSource(),
+      user,
       departmentId
     );
     return jsonResponse(200, report);

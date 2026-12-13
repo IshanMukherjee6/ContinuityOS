@@ -39,27 +39,33 @@ const FICTIONAL_DEPARTMENTS: SimulatorDepartment[] = [
 const FICTIONAL_MEMBERS: SimulatorMember[] = [
   {
     member_id: "aster-lina",
+    organisation_id: "aster-robotics-society",
     name: "Lina Sen",
     email: "lina.sen@asterrobotics.example",
     role_title: "Outgoing Leader & Sponsorship Lead",
     designation: "outgoing",
     department_id: "sponsorship",
+    cognito_sub: null,
   },
   {
     member_id: "aster-kai",
+    organisation_id: "aster-robotics-society",
     name: "Kai Rao",
     email: "kai.rao@asterrobotics.example",
     role_title: "Incoming Successor",
     designation: "incoming",
     department_id: "sponsorship",
+    cognito_sub: null,
   },
   {
     member_id: "aster-noor",
+    organisation_id: "aster-robotics-society",
     name: "Noor Vale",
     email: "noor.vale@asterrobotics.example",
     role_title: "Technical Coordinator",
     designation: "coordinator",
     department_id: "technical-operations",
+    cognito_sub: null,
   },
 ];
 

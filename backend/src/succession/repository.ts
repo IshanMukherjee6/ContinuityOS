@@ -1,3 +1,4 @@
+import { HttpError, type AuthenticatedUser } from "../lib/auth";
 import {
   ORGANISATION_ID,
   ORGANISATION_NAME,
@@ -26,7 +27,47 @@ export interface SuccessionSnapshot {
 }
 
 export interface SuccessionDataSource {
+  authorizeMember(user: AuthenticatedUser): Promise<SuccessionMember>;
   loadSnapshot(departmentId?: string): Promise<SuccessionSnapshot>;
+}
+
+export function matchAuthorisedMember(
+  members: SuccessionMember[],
+  user: AuthenticatedUser
+): SuccessionMember {
+  const bySub = members.find(
+    (m) =>
+      m.organisation_id === ORGANISATION_ID &&
+      typeof m.cognito_sub === "string" &&
+      m.cognito_sub.length > 0 &&
+      m.cognito_sub === user.userId
+  );
+  if (bySub) return bySub;
+
+  if (user.email) {
+    const emailLower = user.email.trim().toLowerCase();
+    const byEmail = members.find(
+      (m) =>
+        m.organisation_id === ORGANISATION_ID &&
+        !m.cognito_sub &&
+        m.email.toLowerCase() === emailLower
+    );
+    if (byEmail) return byEmail;
+  }
+
+  const byMemberId = members.find(
+    (m) =>
+      m.organisation_id === ORGANISATION_ID &&
+      !m.cognito_sub &&
+      m.member_id === user.userId
+  );
+  if (byMemberId) return byMemberId;
+
+  throw new HttpError(
+    403,
+    "FORBIDDEN",
+    "Authenticated user is not mapped to an authorised member of this organisation."
+  );
 }
 
 export class InMemorySuccessionDataSource implements SuccessionDataSource {
@@ -44,6 +85,10 @@ export class InMemorySuccessionDataSource implements SuccessionDataSource {
     );
     this.processes = structuredClone(seed?.processes ?? SEED_PROCESSES);
     this.handovers = structuredClone(seed?.handovers ?? SEED_HANDOVERS);
+  }
+
+  async authorizeMember(user: AuthenticatedUser): Promise<SuccessionMember> {
+    return structuredClone(matchAuthorisedMember(this.members, user));
   }
 
   async loadSnapshot(departmentId?: string): Promise<SuccessionSnapshot> {
@@ -67,11 +112,21 @@ export class InMemorySuccessionDataSource implements SuccessionDataSource {
   }
 }
 
+export interface CognitoSubMapping {
+  "aster-lina"?: string;
+  "aster-kai"?: string;
+  "aster-noor"?: string;
+  [memberId: string]: string | undefined;
+}
+
 /**
  * Generates single-table DynamoDB items for seeding `HandoverVault-Succession`
  * on initial AWS deployment (`PK = ORG#<orgId>`, `SK = DEPT#|MEMBER#|REQ#|PROC#`).
  */
-export function buildSeedDynamoItems(orgId: string = ORGANISATION_ID) {
+export function buildSeedDynamoItems(
+  orgId: string = ORGANISATION_ID,
+  cognitoSubs: CognitoSubMapping = {}
+) {
   const pk = `ORG#${orgId}`;
   return [
     ...SEED_DEPARTMENTS.map((d) => ({
@@ -85,6 +140,8 @@ export function buildSeedDynamoItems(orgId: string = ORGANISATION_ID) {
       SK: `MEMBER#${m.member_id}`,
       entity_type: "member",
       ...m,
+      organisation_id: orgId,
+      cognito_sub: cognitoSubs[m.member_id] ?? m.cognito_sub ?? null,
     })),
     ...SEED_REQUIREMENTS.map((r) => ({
       PK: pk,

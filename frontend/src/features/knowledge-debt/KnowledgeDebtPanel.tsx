@@ -9,6 +9,8 @@ import type {
 } from "./types";
 
 export interface KnowledgeDebtPanelProps {
+  /** When true (production AWS mode), strictly forbids falling back to local fixtures. */
+  liveMode?: boolean;
   /** Optional live API fetcher (`GET /readiness`). */
   fetchReadiness?: () => Promise<ReadinessReport>;
   /** Optional live API fetcher (`GET /requirements`). */
@@ -37,6 +39,7 @@ const RISK_LABEL: Record<RiskLevel, string> = {
 };
 
 export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
+  liveMode = false,
   fetchReadiness,
   fetchRequirements,
   handovers,
@@ -52,7 +55,7 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const isLive = Boolean(fetchReadiness);
+  const isLive = liveMode || Boolean(fetchReadiness);
 
   useEffect(() => {
     let active = true;
@@ -60,7 +63,17 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
     async function load() {
       setLoading(true);
       setError(null);
-      if (fetchReadiness) {
+      if (isLive) {
+        if (!fetchReadiness) {
+          if (active) {
+            setReport(null);
+            setError(
+              "Live Knowledge Debt endpoint is not configured. Fictional fixtures are disabled in production mode."
+            );
+            setLoading(false);
+          }
+          return;
+        }
         try {
           const [rep, reqs] = await Promise.all([
             fetchReadiness(),
@@ -72,6 +85,7 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
           }
         } catch (err) {
           if (active) {
+            setReport(null);
             setError(
               err instanceof Error
                 ? err.message
@@ -96,7 +110,7 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
     return () => {
       active = false;
     };
-  }, [fetchReadiness, fetchRequirements, handovers]);
+  }, [isLive, fetchReadiness, fetchRequirements, handovers]);
 
   if (loading) {
     return (

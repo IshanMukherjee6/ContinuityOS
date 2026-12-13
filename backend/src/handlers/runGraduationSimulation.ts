@@ -1,6 +1,10 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import { runGraduationSimulation } from "../domain/graduationSimulator";
-import { getAuthenticatedUser, HttpError } from "../lib/auth";
+import {
+  getAuthenticatedUser,
+  HttpError,
+  type AuthenticatedUser,
+} from "../lib/auth";
 import { DynamoSuccessionDataSource } from "../succession/dynamoRepository";
 import type { SuccessionDataSource } from "../succession/repository";
 import type { SimulationRequest } from "../succession/types";
@@ -55,8 +59,10 @@ export function validateSimulationRequest(payload: unknown): SimulationRequest {
 
 export async function executeRunGraduationSimulation(
   dataSource: SuccessionDataSource,
+  user: AuthenticatedUser,
   request: SimulationRequest
 ) {
+  await dataSource.authorizeMember(user);
   const snapshot = await dataSource.loadSnapshot();
   return runGraduationSimulation({
     organisationId: snapshot.organisationId,
@@ -75,11 +81,12 @@ export async function runGraduationSimulationHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    getAuthenticatedUser(event);
+    const user = getAuthenticatedUser(event);
     const parsedBody = event.body ? JSON.parse(event.body) : {};
     const request = validateSimulationRequest(parsedBody);
     const result = await executeRunGraduationSimulation(
       new DynamoSuccessionDataSource(),
+      user,
       request
     );
     return jsonResponse(200, result);

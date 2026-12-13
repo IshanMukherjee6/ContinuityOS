@@ -1,5 +1,9 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
-import { getAuthenticatedUser, HttpError } from "../lib/auth";
+import {
+  getAuthenticatedUser,
+  HttpError,
+  type AuthenticatedUser,
+} from "../lib/auth";
 import { DynamoSuccessionDataSource } from "../succession/dynamoRepository";
 import type { SuccessionDataSource } from "../succession/repository";
 import type { SimulatorContextResponse } from "../succession/types";
@@ -13,8 +17,10 @@ function jsonResponse(statusCode: number, body: unknown): APIGatewayProxyResultV
 }
 
 export async function executeGetSimulatorContext(
-  dataSource: SuccessionDataSource
+  dataSource: SuccessionDataSource,
+  user: AuthenticatedUser
 ): Promise<SimulatorContextResponse> {
+  await dataSource.authorizeMember(user);
   const snapshot = await dataSource.loadSnapshot();
   return {
     organisation_id: snapshot.organisationId,
@@ -29,9 +35,10 @@ export async function getSimulatorContextHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    getAuthenticatedUser(event);
+    const user = getAuthenticatedUser(event);
     const context = await executeGetSimulatorContext(
-      new DynamoSuccessionDataSource()
+      new DynamoSuccessionDataSource(),
+      user
     );
     return jsonResponse(200, context);
   } catch (err: unknown) {

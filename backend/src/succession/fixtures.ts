@@ -33,27 +33,33 @@ export const SEED_DEPARTMENTS: Department[] = [
 export const SEED_MEMBERS: SuccessionMember[] = [
   {
     member_id: "aster-lina",
+    organisation_id: ORGANISATION_ID,
     name: "Lina Sen",
     email: "lina.sen@asterrobotics.example",
     role_title: "Outgoing Leader & Sponsorship Lead",
     designation: "outgoing",
     department_id: "sponsorship",
+    cognito_sub: null,
   },
   {
     member_id: "aster-kai",
+    organisation_id: ORGANISATION_ID,
     name: "Kai Rao",
     email: "kai.rao@asterrobotics.example",
     role_title: "Incoming Successor",
     designation: "incoming",
     department_id: "sponsorship",
+    cognito_sub: null,
   },
   {
     member_id: "aster-noor",
+    organisation_id: ORGANISATION_ID,
     name: "Noor Vale",
     email: "noor.vale@asterrobotics.example",
     role_title: "Technical Coordinator",
     designation: "coordinator",
     department_id: "technical-operations",
+    cognito_sub: null,
   },
 ];
 

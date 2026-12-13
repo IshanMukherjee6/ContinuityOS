@@ -9,6 +9,8 @@ import type {
 } from "./types";
 
 export interface GraduationSimulatorPanelProps {
+  /** When true (production AWS mode), strictly forbids falling back to local fixtures. */
+  liveMode?: boolean;
   /** Optional live API fetcher (`GET /simulator/context`). */
   fetchContext?: () => Promise<SimulatorContextResponse>;
   /** Optional live API runner (`POST /simulator/run`). */
@@ -29,6 +31,7 @@ export interface GraduationSimulatorPanelProps {
 export const GraduationSimulatorPanel: React.FC<
   GraduationSimulatorPanelProps
 > = ({
+  liveMode = false,
   fetchContext,
   runSimulation,
   handovers,
@@ -46,19 +49,30 @@ export const GraduationSimulatorPanel: React.FC<
   const [running, setRunning] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isLive = Boolean(fetchContext && runSimulation);
+  const isLive = liveMode || Boolean(fetchContext && runSimulation);
 
   useEffect(() => {
     let active = true;
     async function loadContext() {
       setLoading(true);
       setError(null);
-      if (fetchContext) {
+      if (isLive) {
+        if (!fetchContext || !runSimulation) {
+          if (active) {
+            setContext(null);
+            setError(
+              "Live Graduation Simulator endpoints are not configured. Fictional fixtures are disabled in production mode."
+            );
+            setLoading(false);
+          }
+          return;
+        }
         try {
           const ctx = await fetchContext();
           if (active) setContext(ctx);
         } catch (err) {
           if (active) {
+            setContext(null);
             setError(
               err instanceof Error
                 ? err.message
@@ -81,7 +95,7 @@ export const GraduationSimulatorPanel: React.FC<
     return () => {
       active = false;
     };
-  }, [fetchContext]);
+  }, [isLive, fetchContext, runSimulation]);
 
   function toggleMember(memberId: string) {
     setSelectedMemberIds((prev) =>
