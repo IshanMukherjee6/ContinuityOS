@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { cognito } from "../auth/cognito";
 import { useWorkspace } from "../api/workspace";
 
-import { Avatar, Brand, DemoBanner, Icon } from "../components/Elements";
+import { Avatar, Brand, Icon } from "../components/Elements";
 
 function TransferIllustration() {
   return (
@@ -85,7 +85,6 @@ export const SignInPage: React.FC<SignInPageProps> = ({ unavailableReason, onSel
       </div>
       <div className="login-area">
         <section>
-          {demo && <DemoBanner />}
           {demo && onSelectIdentity ? <>
             <h1>Choose your identity</h1>
             <p className="login-org"><Icon name="team" />{demo.organisation}</p>
