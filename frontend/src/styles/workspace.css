@@ -3,8 +3,8 @@
 .skip:focus { top: 10px; }
 .brand { color: #ffffff; font-weight: 700; font-size: 1.32rem; letter-spacing: -.04em; gap: 0; }
 .brand svg { margin-right: 10px; }
-.brand span { color: #60a5fa; }
-.sidebar, .story { color: #ffffff; background: #0f172a; }
+.brand span { color: #9ad0f7; }
+.sidebar, .story { color: #f6f3fc; background: linear-gradient(180deg, #1a2645 0%, #1e2d50 100%); }
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -13,7 +13,7 @@
   height: 100dvh;
   overflow-y: auto;
   padding: 0 14px;
-  border-right: 1px solid #1e293b;
+  border-right: 1px solid #2a3c66;
   z-index: 2;
 }
 .sidebar-head, .topbar, .org, .profile, .login-org, .login-note {
@@ -26,7 +26,7 @@
 .sidebar .menu { display: none; }
 #side-menu { display: flex; flex-direction: column; flex: 1; }
 .sidebar h2 {
-  color: #94a3b8;
+  color: #a9bde0;
   text-transform: uppercase;
   font-size: .68rem;
   letter-spacing: .12em;
@@ -42,40 +42,41 @@
   margin: 3px 0;
   min-height: 44px;
   border-radius: 9px;
-  color: #cbd5e1;
+  color: #dbe7f8;
   font-size: .875rem;
   line-height: 1.35;
   font-weight: 500;
   background: transparent;
 }
-.sidebar nav a:hover, .sidebar button:hover:enabled { background: #1e293b; color: #ffffff; }
+.sidebar nav a:hover, .sidebar button:hover:enabled { background: #273961; color: #ffffff; }
 .sidebar nav a.active {
-  background: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+  background: #96ccf4;
+  color: #131c36;
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(150, 204, 244, 0.28);
 }
-.sidebar .upcoming { color: #94a3b8; gap: 10px; font-size: .85rem; }
+.sidebar .upcoming { color: #b7c6e4; gap: 10px; font-size: .85rem; }
 .upcoming small {
   margin-left: auto;
-  background: #1e293b;
-  color: #cbd5e1;
+  background: #273961;
+  color: #dbe7f8;
   padding: 3px 6px;
   font-size: .67rem;
   border-radius: 5px;
 }
 .side-bottom { margin-top: auto; padding: 28px 0 18px; }
 .side-bottom p {
-  color: #94a3b8;
+  color: #f8cbb3;
   margin: 0 12px 14px;
   font-size: .85rem;
   line-height: 1.45;
   padding-bottom: 16px;
-  border-bottom: 1px solid #1e293b;
+  border-bottom: 1px solid #2e416e;
 }
 .workspace { --gutter: clamp(20px, 3vw, 48px); min-width: 0; }
 .topbar {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
   min-height: 76px;
   padding: 12px var(--gutter);
   border-bottom: 1px solid var(--border);
@@ -86,14 +87,14 @@
   z-index: 1;
 }
 .org { font-weight: 600; font-size: .94rem; letter-spacing: -.01em; color: var(--navy); }
-.org svg { color: var(--secondary); }
+.org svg { color: var(--accent); }
 .demo-banner {
   font-weight: 600;
   font-size: .76rem;
-  background: #fffbeb;
-  color: #92400e;
-  border: 1px solid #fde68a;
-  padding: 6px 11px;
+  background: var(--peach-soft);
+  color: var(--peach-text);
+  border: 1px solid var(--peach-border);
+  padding: 6px 12px;
   border-radius: 999px;
 }
 .topbar .demo-banner { margin-left: auto; margin-right: 12px; }
@@ -105,7 +106,7 @@
   border: 1px solid transparent;
   transition: background-color 150ms ease, border-color 150ms ease;
 }
-.profile:hover { background: #f8fafc; border-color: var(--border); color: var(--accent); }
+.profile:hover { background: var(--lavender-subtle); border-color: var(--border); color: var(--accent); }
 .profile small { display: block; margin-top: 1px; }
 .profile select { position: absolute; inset: 0; opacity: 0; height: 100%; }
 .profile.live-profile { overflow-wrap: anywhere; max-width: 52%; color: var(--navy); }
@@ -128,11 +129,11 @@
   justify-content: space-between;
   gap: 44px;
 }
-.story p { font-size: clamp(2rem, 3.3vw, 3.9rem); color: #ffffff; font-weight: 650; letter-spacing: -.045em; line-height: 1.18; }
-.story p span { color: #60a5fa; }
-.story small { color: #94a3b8; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+.story p { font-size: clamp(2rem, 3.3vw, 3.9rem); color: #f6f3fc; font-weight: 650; letter-spacing: -.045em; line-height: 1.18; }
+.story p span { color: #f8b899; }
+.story small { color: #a7c8ed; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
 .transfer-art { display: block; width: 100%; max-width: 520px; margin: 48px auto 0; }
-.login-area { display: grid; place-items: center; padding: 44px 7%; background: #ffffff; }
+.login-area { display: grid; place-items: center; padding: 44px 7%; background: var(--lavender-subtle); }
 .login-area section { width: min(100%, 440px); }
 .login-area h1 { margin-bottom: 12px; }
 .login-area form, .identities { margin-top: 32px; }
@@ -147,10 +148,10 @@
   border-radius: 13px;
   border: 1px solid var(--border);
   color: var(--navy);
-  background: #ffffff;
+  background: var(--surface);
   box-shadow: var(--shadow);
 }
-.identities button:hover:enabled { border-color: var(--accent); background: var(--accent-soft); }
+.identities button:hover:enabled { border-color: var(--powder-blue); background: var(--powder-blue-soft); }
 .identities button > svg { color: var(--secondary); margin-left: auto; }
 .identities small { display: block; margin-top: 4px; font-size: .88rem; }
 .identities .avatar { width: 46px; height: 46px; font-size: .95rem; }
@@ -165,18 +166,18 @@
 }
 @media (max-width: 980px) {
   .shell { display: block; }
-  .sidebar { height: auto; max-height: 90dvh; padding-inline: 16px; border-right: 0; border-bottom: 1px solid #1e293b; }
+  .sidebar { height: auto; max-height: 90dvh; padding-inline: 16px; border-right: 0; border-bottom: 1px solid #2a3c66; }
   .sidebar-head { height: 64px; margin: 0; }
   .sidebar .menu { display: flex; width: auto; }
   #side-menu:not(.expanded) { display: none; }
   .sidebar h2 { margin-top: 18px; }
-  .side-bottom { padding: 12px 0; border-top: 1px solid #1e293b; }
+  .side-bottom { padding: 12px 0; border-top: 1px solid #2e416e; }
   .side-bottom p { display: none; }
   .topbar { top: 64px; min-height: 66px; }
   .content { padding-top: 24px; }
 }
 @media (max-width: 760px) {
-  .signin { display: block; background: #ffffff; }
+  .signin { display: block; background: var(--lavender-subtle); }
   .story { padding: 24px 6%; gap: 22px; }
   .story p { font-size: 1.65rem; }
   .story small, .transfer-art { display: none; }

@@ -12,7 +12,8 @@
   margin-bottom: 24px;
   display: grid;
   gap: 18px;
-  border-top: 3px solid var(--accent);
+  border-top: 4px solid var(--powder-blue);
+  background: linear-gradient(180deg, #ffffff 0%, var(--lavender-subtle) 100%);
 }
 .intelligence-hero-top {
   display: flex;
@@ -41,14 +42,14 @@
   gap: 6px;
   padding: 9px 14px;
   min-height: 40px;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: .85rem;
   font-weight: 600;
-  border: 1px solid var(--border);
-  background: #ffffff;
+  border: 1px solid #cfc7e6;
+  background: var(--surface);
   color: var(--navy);
 }
-.hero-action-btn:hover { background: var(--accent-soft); border-color: #bfdbfe; text-decoration: none; }
+.hero-action-btn:hover { background: var(--powder-blue-soft); border-color: var(--powder-blue); text-decoration: none; }
 .hero-action-btn.primary {
   background: var(--accent);
   color: #ffffff;
@@ -64,15 +65,15 @@
 .intelligence-stat {
   padding: 14px 16px;
   border-radius: 12px;
-  background: var(--background);
-  border: 1px solid var(--border);
+  background: var(--powder-blue-soft);
+  border: 1px solid var(--powder-blue-border);
   display: grid;
   gap: 6px;
   align-content: start;
 }
-.intelligence-stat--critical { background: #fef2f2; border-color: #fecaca; }
-.intelligence-stat--warning { background: #fffbeb; border-color: #fde68a; }
-.intelligence-stat--ready { background: #ecfdf5; border-color: #a7f3d0; }
+.intelligence-stat--critical { background: var(--critical-soft); border-color: #f8c6c9; }
+.intelligence-stat--warning { background: var(--peach-soft); border-color: var(--peach-border); }
+.intelligence-stat--ready { background: var(--success-soft); border-color: #a7edd8; }
 .intelligence-stat-label {
   font-size: .72rem;
   font-weight: 700;
@@ -87,7 +88,7 @@
   color: var(--navy);
 }
 .intelligence-stat--critical .intelligence-stat-value { color: var(--critical); }
-.intelligence-stat--warning .intelligence-stat-value { color: var(--warning); }
+.intelligence-stat--warning .intelligence-stat-value { color: var(--peach-text); }
 .intelligence-stat--ready .intelligence-stat-value { color: var(--success); }
 .intelligence-stat-note { font-size: .79rem; color: var(--text-muted); }
 
@@ -111,10 +112,10 @@
   gap: 10px;
   padding: 11px 14px;
   border-radius: 10px;
-  background: var(--critical-soft);
-  border: 1px solid #fecaca;
+  background: var(--peach-soft);
+  border: 1px solid var(--peach-border);
   font-size: .86rem;
-  color: #991b1b;
+  color: var(--peach-text);
 }
 
 .after-transfer {
@@ -122,14 +123,14 @@
   padding: 14px 18px;
   border-radius: 12px;
   background: var(--success-soft);
-  border: 1px solid #a7f3d0;
+  border: 1px solid #a7edd8;
   justify-content: space-between;
 }
 .after-transfer-links { display: flex; flex-wrap: wrap; gap: 14px; }
 
 .linked-list { display: grid; gap: 10px; min-width: 0; padding: 0; list-style: none; }
 .linked-list li {
-  background: var(--background);
+  background: var(--lavender-subtle);
   border: 1px solid var(--border);
   padding: 12px 16px;
   border-radius: 10px;
@@ -148,7 +149,7 @@
   min-width: 0;
   padding: 18px;
   border-radius: 12px;
-  background: var(--background);
+  background: var(--lavender-subtle);
   border: 1px solid var(--border);
 }
 .exit-interview-question-box {
@@ -156,9 +157,9 @@
   gap: 12px;
   padding: 16px;
   border-radius: 10px;
-  background: #ffffff;
-  border: 1px solid #bfdbfe;
-  border-left: 4px solid var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--powder-blue-border);
+  border-left: 4px solid var(--powder-blue);
 }
 .exit-interview-prompt { font-size: .95rem; color: var(--navy); line-height: 1.45; }
 .exit-interview-results { display: grid; gap: 16px; }
@@ -167,20 +168,20 @@
   gap: 10px;
   padding: 14px 16px;
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--surface);
   border: 1px solid var(--border);
 }
 .exit-interview-suggestion {
   display: grid;
   gap: 10px;
-  background: #ffffff;
+  background: var(--surface);
   border: 1px solid var(--border);
   padding: 14px 16px;
   border-radius: 10px;
   margin: 10px 0;
 }
-.exit-interview-suggestion[data-review="accepted"] { border-color: #a7f3d0; background: #ecfdf5; }
-.exit-interview-suggestion[data-review="rejected"] { border-color: #fecaca; background: #fef2f2; opacity: .82; }
+.exit-interview-suggestion[data-review="accepted"] { border-color: #a7edd8; background: var(--success-soft); }
+.exit-interview-suggestion[data-review="rejected"] { border-color: var(--peach-border); background: var(--peach-soft); opacity: .85; }
 .exit-interview-suggestion-head {
   display: flex;
   flex-wrap: wrap;
