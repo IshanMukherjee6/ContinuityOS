@@ -1,122 +1,158 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import type { Handover } from "../../../backend/src/types/handover";
 import { useWorkspace } from "../api/workspace";
+import { Avatar, Icon, StatusBadge } from "../components/Elements";
 
 interface DashboardPageProps {
+  overview: boolean;
   unavailableReason?: string;
   onCreateNew: () => void;
   onSelectHandover: (handoverId: string) => void;
 }
 
-export const DashboardPage: React.FC<DashboardPageProps> = ({
-  unavailableReason,
-  onCreateNew,
-  onSelectHandover,
-}) => {
-  const { demo, api, displayName } = useWorkspace();
-  const [tab, setTab] = useState<"incoming" | "outgoing">("incoming");
-  const [handovers, setHandovers] = useState<Handover[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const tabs = ["All", "Incoming", "Outgoing"] as const;
+const statuses = ["Draft", "Shared", "Acknowledged", "Archived"] as const;
+const metrics = [
+  { label: "Total visible", icon: "layers" },
+  { label: "Drafts", icon: "edit", status: "Draft" },
+  { label: "Shared", icon: "send", status: "Shared" },
+  { label: "Acknowledged", icon: "check", status: "Acknowledged" },
+] as const;
+
+export function DashboardPage({ overview, unavailableReason, onCreateNew, onSelectHandover }: DashboardPageProps) {
+  const { api, displayName } = useWorkspace();
+  const [tab, setTab] = useState<typeof tabs[number]>("All");
+  const [lists, setLists] = useState<{ Incoming: Handover[]; Outgoing: Handover[] }>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
 
   useEffect(() => {
     if (unavailableReason) return;
     let active = true;
-    setHandovers([]);
-    setLoading(true);
-    setError(null);
-    api.fetchHandovers(tab)
-      .then((items) => {
-        if (active) setHandovers(items);
+    setError("");
+    setLists(undefined);
+    Promise.all([api.fetchHandovers("incoming"), api.fetchHandovers("outgoing")])
+      .then(([Incoming, Outgoing]) => {
+        if (active) setLists({ Incoming, Outgoing });
       })
-      .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load handovers.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : "Unable to load handovers.");
       });
-    return () => {
-      active = false;
-    };
-  }, [api, tab, unavailableReason]);
+    return () => { active = false; };
+  }, [api, unavailableReason, attempt]);
+
+  const all = [...new Map([...(lists?.Incoming ?? []), ...(lists?.Outgoing ?? [])]
+    .map(h => [h.handover_id, h])).values()];
+  const outgoing = new Set(lists?.Outgoing.map(h => h.handover_id));
+  const groups = { All: all, Incoming: lists?.Incoming ?? [], Outgoing: lists?.Outgoing ?? [] };
+  const search = query.trim().toLowerCase();
+  const results = groups[tab].filter(h =>
+    (!status || h.status === status) &&
+    [h.title, h.category, h.description, displayName(h.sender_user_id), ...h.recipient_user_ids.map(displayName)]
+      .join(" ").toLowerCase().includes(search)
+  ).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+  const recent = overview && !status && !search;
+  const rows = recent ? results.slice(0, 5) : results;
 
   return (
-    <main className="dashboard-page">
-      <header>
+    <main>
+      <header className="page-heading">
         <div>
-          {demo && <p className="eyebrow">{demo.organisation}</p>}
-          <h1>Handover Vault</h1>
-          <p>People graduate. Knowledge shouldn't.</p>
+          <h1>{overview ? "Overview" : "Handovers"}</h1>
+          <p>{overview ? "Your incoming and outgoing handovers at a glance." : "Find a draft, review a transfer or check its status."}</p>
         </div>
-        <button type="button" onClick={onCreateNew}>
-          <span aria-hidden="true">＋ </span>
-          New Handover
-        </button>
+        <button onClick={onCreateNew}><Icon name="plus" />New handover</button>
       </header>
 
-      <section className="handover-list" aria-label="Handovers">
-      <nav aria-label="Handover lists">
-        <button
-          type="button"
-          aria-pressed={tab === "incoming"}
-          onClick={() => setTab("incoming")}
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v11m-5-5 5 5 5-5M4 14v6h16v-6" /></svg>
-          Incoming
-        </button>
-        <button
-          type="button"
-          aria-pressed={tab === "outgoing"}
-          onClick={() => setTab("outgoing")}
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 14V3m-5 5 5-5 5 5M4 14v6h16v-6" /></svg>
-          Outgoing
-        </button>
-      </nav>
-
       {unavailableReason ? (
-        <div className="offline" role="status">
-          <svg width="140" height="100" viewBox="0 0 140 100" aria-hidden="true">
-            <ellipse cx="70" cy="87" rx="55" ry="5" fill="#eff6ff" />
-            <g strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
-              <path d="M28 59 40 35h60l12 24v18H28Z" fill="#bfdbfe" stroke="#2563eb" />
-              <g transform="rotate(-9 70 45)">
-                <rect x="46" y="12" width="50" height="62" rx="5" fill="white" stroke="#2563eb" />
-                <path d="M56 26h17m-17 9h29m-29 9h24" stroke="#93b4fa" strokeWidth="4" />
-              </g>
-              <path d="M28 59h26l6 9h20l6-9h26v19q0 5-5 5H33q-5 0-5-5Z" fill="#dbeafe" stroke="#2563eb" />
-              <path d="M111 14v10m-5-5h10M19 38v8m-4-4h8m99 5h4" stroke="#93b4fa" />
-            </g>
-          </svg>
-          <h2>{tab === "incoming" ? "Incoming" : "Outgoing"} handovers unavailable</h2>
-          <p>{unavailableReason}</p>
-        </div>
-      ) : <>
-      {loading && <p>Loading handovers...</p>}
-      {error && <p role="alert">{error}</p>}
-      {!loading && !error && handovers.length === 0 && (
-        <p>No {tab} handovers found.</p>
+        <section className="panel empty" role="status">
+          <Icon name="lock" size={30} /><h2>Live handovers unavailable</h2><p>{unavailableReason}</p>
+        </section>
+      ) : error ? (
+        <section className="panel empty">
+          <p role="alert">{error}</p>
+          <button className="secondary" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+        </section>
+      ) : !lists ? <div className="panel empty" role="status">Loading handovers…</div> : (
+        <>
+          {overview && (
+            <section className="metrics" aria-label="Your visible handover totals, including archived records">
+              {metrics.map(metric => (
+                <div className="panel metric" key={metric.label}>
+                  <span>{metric.label}</span>
+                  <strong>{"status" in metric ? all.filter(h => h.status === metric.status).length : all.length}</strong>
+                  <span className={"tile " + metric.icon}><Icon name={metric.icon} size={21} /></span>
+                </div>
+              ))}
+            </section>
+          )}
+          <section className="panel vault" aria-label="Handover list">
+            {overview && <header className="panel-head">
+              <h2>{recent ? "Recent handovers" : "Matching handovers"}</h2>
+              <Link to="/handovers">View all <Icon name="chevron" size={15} /></Link>
+            </header>}
+            <div className="toolbar">
+              <div className="tabs" role="group" aria-label="Direction">
+                {tabs.map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+                  {t} <span>{groups[t].length}</span>
+                </button>)}
+              </div>
+              <div className="filters">
+                <label><Icon name="search" size={17} />
+                  <input type="search" aria-label="Search handovers" placeholder="Search handovers" value={query}
+                    onChange={e => setQuery(e.target.value)} />
+                </label>
+                <label><Icon name="filter" size={17} />
+                  <select aria-label="Filter by status" value={status} onChange={e => setStatus(e.target.value)}>
+                    <option value="">All statuses</option>
+                    {statuses.map(s => <option key={s}>{s}</option>)}
+                  </select>
+                </label>
+              </div>
+            </div>
+            {rows.length === 0 ? (
+              <div className="empty" role="status">
+                <Icon name="folder" size={28} />
+                <h2>{search || status ? "No matches" : "No handovers here yet"}</h2>
+                {search || status ? <button className="secondary" onClick={() => { setQuery(""); setStatus(""); }}>Clear filters</button>
+                  : <p>{tab === "Incoming" ? "Handovers shared with you will appear here." : "Create a handover to start a draft."}</p>}
+              </div>
+            ) : (
+              <>
+                <div className="list-grid column-labels" aria-hidden="true">
+                  <span>Handover</span><span>Member</span><span>Status</span><span>Updated</span>
+                </div>
+                <ul className="records">
+                  {rows.map(h => {
+                    const sent = tab !== "Incoming" && outgoing.has(h.handover_id);
+                    const person = sent ? h.recipient_user_ids.map(displayName).join(", ") : displayName(h.sender_user_id);
+                    return <li key={h.handover_id}>
+                      <button className="list-grid" onClick={() => onSelectHandover(h.handover_id)}>
+                        <span className="record-title">
+                          <span className="doc"><Icon name="file" /></span>
+                          <span>{h.title || "Untitled draft"}<small>{h.category || "General"}</small></span>
+                        </span>
+                        <span className="member">
+                          {person && <Avatar name={person} />}
+                          <span>{person ? (sent ? "To " : "From ") + person : "No recipient"}</span>
+                        </span>
+                        <StatusBadge status={h.status} />
+                        <time dateTime={h.updated_at}>{new Date(h.updated_at).toLocaleDateString(undefined,
+                          { day: "numeric", month: "short", year: "numeric" })}</time>
+                        <Icon name="chevron" size={16} />
+                      </button>
+                    </li>;
+                  })}
+                </ul>
+              </>
+            )}
+            <footer aria-live="polite">Showing {rows.length} of {results.length} {results.length === 1 ? "handover" : "handovers"}</footer>
+          </section>
+        </>
       )}
-
-      <ul>
-        {handovers.map((h) => (
-          <li key={h.handover_id}>
-            <button type="button" onClick={() => onSelectHandover(h.handover_id)}>
-              <span className="record-title">
-                <strong>{h.title || "(Untitled draft)"}</strong>
-                <small>{h.category && h.category + " · "}
-                  {tab === "incoming" ? "From " + displayName(h.sender_user_id)
-                    : h.recipient_user_ids.length ? "To " + h.recipient_user_ids.map(displayName).join(", ") : "No recipient yet"}
-                </small>
-              </span>
-              <span className="badge" data-status={h.status}>{h.status}</span>
-              <small>Updated {new Date(h.updated_at).toLocaleDateString()}</small>
-            </button>
-          </li>
-        ))}
-      </ul>
-      </>}
-      </section>
     </main>
   );
-};
+}

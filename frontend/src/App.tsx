@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { AppShell } from "./components/AppShell";
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useWorkspace } from "./api/workspace";
 import { DashboardPage } from "./pages/DashboardPage";
 import { HandoverDetailPage } from "./pages/HandoverDetailPage";
@@ -13,6 +14,7 @@ const liveUnavailable = import.meta.env.VITE_API_BASE_URL?.trim()
   : "The API URL is missing and Cognito sign-in is pending.";
 
 function DetailRoute({ userId, unavailableReason }: { userId: string; unavailableReason?: string }) {
+  const location = useLocation();
   const { handoverId } = useParams();
   const navigate = useNavigate();
   if (!handoverId) return <Navigate to="/" replace />;
@@ -22,7 +24,7 @@ function DetailRoute({ userId, unavailableReason }: { userId: string; unavailabl
       handoverId={handoverId}
       currentUserId={userId}
       unavailableReason={unavailableReason}
-      onBack={() => navigate("/")}
+      onBack={() => navigate(location.state?.from === "/handovers" ? "/handovers" : "/")}
     />
   );
 }
@@ -35,7 +37,7 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [revision, setRevision] = useState(0);
   const unavailableReason = demo ? undefined : liveUnavailable;
-  const signedOut = demo && !identity;
+  const { pathname } = useLocation();
 
   useEffect(() => {
     if (!demo) return;
@@ -82,73 +84,51 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [message]);
   const showDashboard = () => navigate("/");
-  const showDetail = (id: string) => navigate("/handovers/" + encodeURIComponent(id));
+
+  if ((demo && !identity) || (!demo && pathname === "/sign-in")) {
+    return <Routes>
+      <Route path="/sign-in" element={
+        <SignInPage unavailableReason={unavailableReason} onSignedIn={showDashboard}
+          onSelectIdentity={selectIdentity} sessionError={error} />
+      } />
+      <Route path="*" element={<Navigate to="/sign-in" replace />} />
+    </Routes>;
+  }
+
+  const list = (overview: boolean) => (
+    <DashboardPage
+      key={revision + pathname}
+      overview={overview}
+      unavailableReason={unavailableReason}
+      onCreateNew={() => navigate("/handovers/new", { state: { from: pathname } })}
+      onSelectHandover={id => navigate("/handovers/" + encodeURIComponent(id), { state: { from: pathname } })}
+    />
+  );
 
   return (
-    <>
-      {demo && <div className="demo-banner">Local Development Mode — Fictional Data</div>}
-      <header className="topbar">
-        <nav aria-label="Main">
-          <Link className="brand" to="/">
-            <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-              <rect width="36" height="36" rx="10" fill="currentColor" />
-              <path d="M25 11a10 10 0 1 0 0 14M25 17a5.5 5.5 0 1 0-2 5"
-                stroke="white" strokeWidth="3" strokeLinecap="round" fill="none" />
-            </svg>
-            ContinuityOS
-          </Link>
-          {demo ? identity && (
-            <div className="demo-controls">
-              <select aria-label="Switch demo identity" value={identity.id} onChange={e => selectIdentity(e.target.value)}>
-                {demo.members.map(m => <option key={m.id} value={m.id}>{m.name} · {m.role}</option>)}
-              </select>
-              <button className="quiet" onClick={reset}>Reset demo data</button>
-              <button className="quiet" onClick={() => selectIdentity(null)}>Sign out</button>
-            </div>
-          ) : <>
-            <span className="connection">Offline</span>
-            <Link className="signin-link" to="/sign-in">Sign in</Link>
-          </>}
-        </nav>
-      </header>
-      <div className="workspace">
-        {error && <p role="alert">{error}</p>}
-        {message && <div className="success" role="status">{message}</div>}
-        {signedOut ? (
-          <Routes>
-            <Route path="/sign-in" element={<SignInPage onSignedIn={showDashboard} onSelectIdentity={selectIdentity} />} />
-            <Route path="*" element={<Navigate to="/sign-in" replace />} />
-          </Routes>
-        ) : (
-        <Routes key={identity?.id}>
-          <Route path="/" element={
-            <DashboardPage
-              key={revision}
-              unavailableReason={unavailableReason}
-              onCreateNew={() => navigate("/handovers/new")}
-              onSelectHandover={showDetail}
-            />
-          } />
-          <Route path="/sign-in" element={
-            demo ? <Navigate to="/" replace /> :
-              <SignInPage unavailableReason={unavailableReason} onSignedIn={showDashboard} />
-          } />
-          <Route path="/handovers/new" element={
-            <HandoverFormPage
-              unavailableReason={unavailableReason}
-              onCancel={showDashboard}
-              onSaved={(h) => {
-                setMessage(h.status === "Shared" ? "Handover shared." : "Draft saved.");
-                navigate("/handovers/" + encodeURIComponent(h.handover_id), { replace: true });
-              }}
-            />
-          } />
-          <Route path="/handovers/:handoverId" element={
-            <DetailRoute userId={identity?.id ?? ""} unavailableReason={unavailableReason} />
-          } />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>)}
-      </div>
-    </>
+    <AppShell identity={identity} onSelect={selectIdentity} onReset={reset}>
+      {error && <p role="alert">{error}</p>}
+      {message && <div className="success" role="status">{message}</div>}
+      <Routes key={identity?.id}>
+        <Route path="/" element={list(true)} />
+        <Route path="/handovers" element={list(false)} />
+        <Route path="/handovers/new" element={
+          <HandoverFormPage
+            unavailableReason={unavailableReason}
+            onCancel={() => navigate("/handovers")}
+            onSaved={h => {
+              setMessage(h.status === "Shared" ? "Handover shared." : "Draft saved.");
+              navigate("/handovers/" + encodeURIComponent(h.handover_id), {
+                replace: true, state: { from: "/handovers" },
+              });
+            }}
+          />
+        } />
+        <Route path="/handovers/:handoverId" element={
+          <DetailRoute userId={identity?.id ?? ""} unavailableReason={unavailableReason} />
+        } />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AppShell>
   );
 }

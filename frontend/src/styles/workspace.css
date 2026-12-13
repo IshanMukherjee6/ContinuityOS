@@ -1,0 +1,169 @@
+.shell { display: grid; grid-template-columns: 262px minmax(0, 1fr); min-height: 100dvh; }
+.skip { position: fixed; top: -100px; left: 10px; z-index: 5; }
+.skip:focus { top: 10px; }
+.brand { color: white; font-weight: 700; font-size: 1.33rem; letter-spacing: -.045em; gap: 0; }
+.brand svg { margin-right: 10px; }
+.brand span { color: #80aeff; }
+.sidebar, .story { color: white; background: #0e1931; }
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 0 16px;
+  z-index: 2;
+}
+.sidebar-head, .topbar, .org, .profile, .login-org, .login-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sidebar-head { height: 82px; flex-shrink: 0; margin: 0 10px; justify-content: space-between; }
+.sidebar-head a:hover, .sidebar nav a:hover { text-decoration: none; }
+.sidebar .menu { display: none; }
+#side-menu { display: flex; flex-direction: column; flex: 1; }
+.sidebar h2 {
+  color: #94a7c7;
+  text-transform: uppercase;
+  font-size: .69rem;
+  letter-spacing: .13em;
+  margin: 32px 13px 12px;
+}
+.sidebar nav a, .upcoming, .sidebar button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 12px 13px;
+  width: 100%;
+  margin: 3px 0;
+  min-height: 46px;
+  border-radius: 8px;
+  color: #d3def3;
+  font-size: .915rem;
+  line-height: 1.4;
+  font-weight: 500;
+  background: transparent;
+}
+.sidebar nav a:hover, .sidebar button:hover:enabled { background: #1d3051; }
+.sidebar nav a.active { background: var(--accent); color: white; font-weight: 600; }
+.sidebar .upcoming { color: #a5b4d0; gap: 10px; font-size: .85rem; }
+.upcoming small {
+  margin-left: auto;
+  background: #223251;
+  color: #c0cde5;
+  padding: 3px 6px;
+  font-size: .67rem;
+  border-radius: 5px;
+}
+.side-bottom { margin-top: auto; padding: 36px 0 20px; }
+.side-bottom p { color: #a7b8d4; margin: 0 12px 18px; font-size: .875rem; padding-bottom: 20px; border-bottom: 1px solid #293959; }
+.workspace { --gutter: clamp(20px, 3.1vw, 56px); min-width: 0; }
+.topbar {
+  background: white;
+  min-height: 80px;
+  padding: 12px var(--gutter);
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.org { font-weight: 600; font-size: .94rem; letter-spacing: -.01em; }
+.org svg { color: var(--secondary); }
+.demo-banner {
+  font-weight: 600;
+  font-size: .76rem;
+  background: #fff7e6;
+  color: #92400e;
+  border: 1px solid #f8dfac;
+  padding: 6px 10px;
+  border-radius: 7px;
+}
+.topbar .demo-banner { margin-left: auto; margin-right: 12px; }
+.profile { position: relative; padding: 3px; border-radius: 6px; line-height: 1.35; }
+.profile small { display: block; margin-top: 2px; }
+.profile select { position: absolute; inset: 0; opacity: 0; height: 100%; }
+.profile:hover { color: var(--accent); }
+.content { padding: 36px var(--gutter) 60px; margin: auto; max-width: 1500px; outline: none; }
+.shell :focus-visible { scroll-margin-top: 150px; }
+.signin { min-height: 100dvh; display: grid; grid-template-columns: 46% 54%; }
+.story {
+  padding: clamp(36px, 5vw, 86px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 44px;
+}
+.story p { font-size: clamp(2rem, 3.3vw, 3.9rem); color: white; font-weight: 650; letter-spacing: -.045em; line-height: 1.18; }
+.story p span { color: #82adff; }
+.story small { color: #a5b4d0; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+.transfer-art { display: block; width: 100%; max-width: 520px; margin: 48px auto 0; }
+.login-area { display: grid; place-items: center; padding: 44px 7%; background: white; }
+.login-area section { width: min(100%, 440px); }
+.login-area h1 { margin-bottom: 12px; }
+.login-area form, .identities { margin-top: 32px; }
+.login-area .demo-banner { margin-bottom: 25px; }
+.login-org { gap: 8px; }
+.identities { display: grid; gap: 13px; }
+.identities button {
+  padding: 17px 18px;
+  text-align: left;
+  gap: 15px;
+  font-size: 1rem;
+  border-radius: 13px;
+  border: 1px solid #d7e0ec;
+  color: var(--navy);
+  background: white;
+  box-shadow: var(--shadow);
+}
+.identities button:hover:enabled { border-color: var(--accent); background: #f5f9ff; }
+.identities button > svg { color: var(--secondary); margin-left: auto; }
+.identities small { display: block; margin-top: 4px; font-size: .9rem; }
+.identities .avatar { width: 46px; height: 46px; font-size: .95rem; }
+.login-note { margin-top: 30px; font-size: .84rem; align-items: flex-start; }
+
+@media (max-width: 1110px) {
+  .shell { grid-template-columns: 230px minmax(0,1fr); }
+  .sidebar { padding: 0 10px; }
+  .topbar .demo-banner { margin: 0; font-size: .71rem; }
+  .topbar { gap: 8px; }
+  .org { font-size: .87rem; gap: 6px; }
+}
+@media (max-width: 980px) {
+  .shell { display: block; }
+  .sidebar { height: auto; max-height: 90dvh; padding-inline: 16px; }
+  .sidebar-head { height: 64px; margin: 0; }
+  .sidebar .menu { display: flex; width: auto; }
+  #side-menu:not(.expanded) { display: none; }
+  .sidebar h2 { margin-top: 18px; }
+  .side-bottom { padding: 10px 0; border-top: 1px solid #293959; }
+  .side-bottom p { display: none; }
+  .topbar { top: 64px; min-height: 68px; }
+  .content { padding-top: 24px; }
+}
+@media (max-width: 760px) {
+  .signin { display: block; background: white; }
+  .story { padding: 24px 6%; gap: 22px; }
+  .story p { font-size: 1.65rem; }
+  .story small, .transfer-art { display: none; }
+  .login-area { padding: 32px 6%; }
+  .topbar .demo-banner { order: -1; width: 100%; justify-content: center; }
+  .topbar { padding: 8px 16px; }
+  .shell :focus-visible { scroll-margin-top: 195px; }
+  .org { max-width: 44%; line-height: 1.3; }
+  .org svg { display: none; }
+  .profile { gap: 6px; font-size: .82rem; }
+  .profile small { font-size: .74rem; }
+  .workspace { --gutter: 16px; }
+}
+@media (max-width: 380px) {
+  .profile .avatar { display: none; }
+  .topbar .demo-banner { font-size: .69rem; }
+}
+@media (max-height: 560px) {
+  .topbar, .sidebar { position: static; }
+}
