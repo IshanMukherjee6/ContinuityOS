@@ -134,9 +134,38 @@ test("production build excludes demo adapter and identities even with explicit o
     assert.ok(chunks.length);
     for (const chunk of chunks) {
       assert.ok(!Object.keys(chunk.modules).some(path => path.replaceAll("\\", "/").includes("/src/mocks/")));
-      assert.doesNotMatch(chunk.code, /aster-lina|Aster Robotics Society|continuityos\.demo\.v1/);
+      assert.doesNotMatch(chunk.code, /aster-lina|Aster Robotics Society|continuityos\.demo\.v1|Public Demonstration/);
     }
   } finally {
     delete process.env.VITE_USE_MOCKS;
+  }
+});
+
+test("public-demo bundles the local workspace and disclosure without live settings", async () => {
+  const { build } = await import("vite");
+  const settings = {
+    VITE_USE_MOCKS: "false",
+    VITE_API_BASE_URL: "https://live-config-test.invalid",
+    VITE_COGNITO_USER_POOL_ID: "us-east-1_liveConfigTest",
+    VITE_COGNITO_CLIENT_ID: "liveConfigTestClient",
+  };
+  const previous = { ...process.env };
+  try {
+    Object.assign(process.env, settings);
+    const result = await build({ mode: "public-demo", logLevel: "error", build: { write: false } });
+    const output = [result].flat().flatMap(r => r.output);
+    const code = output.filter(o => o.type === "chunk").map(o => o.code).join("\n");
+    for (const marker of ["aster-lina", "aster-kai", "aster-noor", recordsKey, "Public Demonstration"]) {
+      assert.ok(code.includes(marker), marker);
+    }
+    assert.doesNotMatch(code, /live-config-test|liveConfigTest/);
+    assert.ok(!output.some(o => o.type === "chunk" &&
+      Object.keys(o.modules).some(path => path.replaceAll("\\", "/").endsWith("/src/auth/amplify.ts"))));
+    assert.match(output.find(o => o.fileName === "index.html").source, /src="\.\/assets\//);
+  } finally {
+    for (const key of Object.keys(settings)) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
   }
 });

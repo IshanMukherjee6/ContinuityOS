@@ -8,7 +8,9 @@ import "./styles/global.css";
 const root = createRoot(document.getElementById("root")!);
 
 async function start() {
-  const demo = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === "true"
+  const useFixtures = import.meta.env.PUBLIC_DEMO ||
+    (import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === "true");
+  const demo = useFixtures
     ? (await import("./mocks/adapter")).createDemo(window.localStorage)
     : undefined;
   demo?.current(); // Check access before rendering a storage-backed session.
@@ -24,5 +26,5 @@ async function start() {
 }
 
 start().catch(() => root.render(
-  <main role="alert">Unable to start local development mode. Check browser storage and reload.</main>
+  <main role="alert">Unable to start ContinuityOS. Check browser storage and reload.</main>
 ));

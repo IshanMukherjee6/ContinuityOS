@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
+    "build:demo": "npm run typecheck && vite build --mode public-demo",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"

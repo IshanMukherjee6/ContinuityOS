@@ -55,5 +55,14 @@ export function StatusBadge({ status }: { status: HandoverStatus }) {
 }
 
 export function DemoBanner() {
+  if (import.meta.env.PUBLIC_DEMO) return (
+    <div className="demo-banner public-demo" role="note">
+      <Icon name="local" size={16} />
+      <div>
+        Public Demonstration — Fictional Data. AWS deployment pending.
+        <span>Fictional identities. Changes stay in this browser only. No connection to Cognito, DynamoDB, S3 or Bedrock.</span>
+      </div>
+    </div>
+  );
   return <div className="demo-banner"><Icon name="local" size={16} />Local Development Mode — Fictional Data</div>;
 }

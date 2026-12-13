@@ -36,8 +36,11 @@ function signInMessage(error: unknown) {
 }
 
 // Keep tokens inside the SDK and request layer. React observes only identity and session status.
-export function createCognito(config: LiveConfig, load: () => Promise<Sdk> = async () =>
-  (await import("./amplify.ts")).configureAuth(config)) {
+export function createCognito(config: LiveConfig, load: () => Promise<Sdk> = async () => {
+  // Let the public build omit the live authentication SDK entirely.
+  if (import.meta.env?.PUBLIC_DEMO) throw new Error("Cognito is unavailable in the public demo.");
+  return (await import("./amplify.ts")).configureAuth(config);
+}) {
   const listeners = new Set<() => void>();
   let state: AuthState = { status: "checking" };
   let sdk: Sdk | undefined;

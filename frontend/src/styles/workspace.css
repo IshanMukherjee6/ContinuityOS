@@ -84,6 +84,8 @@
   border-radius: 7px;
 }
 .topbar .demo-banner { margin-left: auto; margin-right: 12px; }
+.public-demo span { display: block; font-weight: 400; }
+.topbar .public-demo { flex: 1 1 320px; max-width: 560px; }
 .profile { position: relative; padding: 3px; border-radius: 6px; line-height: 1.35; }
 .profile small { display: block; margin-top: 2px; }
 .profile select { position: absolute; inset: 0; opacity: 0; height: 100%; }
@@ -162,6 +164,8 @@
   .story small, .transfer-art { display: none; }
   .login-area { padding: 32px 6%; }
   .topbar .demo-banner { order: -1; width: 100%; justify-content: center; }
+  .topbar .public-demo { flex-basis: 100%; max-width: none; line-height: 1.35; }
+  .shell:has(.public-demo) :focus-visible { scroll-margin-top: 255px; }
   .topbar { padding: 8px 16px; }
   .shell :focus-visible { scroll-margin-top: 195px; }
   .org { max-width: 44%; line-height: 1.3; }
