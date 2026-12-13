@@ -1,5 +1,7 @@
 node_modules/
 dist/
+/ContinuityOS-Demo.zip
+/ContinuityOS-Demo-Fixed.zip
 .aws-sam/
 .aws/
 .env
