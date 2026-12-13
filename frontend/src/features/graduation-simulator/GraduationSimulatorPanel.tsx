@@ -107,7 +107,8 @@ export const GraduationSimulatorPanel: React.FC<
 
   if (loading) {
     return (
-      <section className="gs-card" aria-busy="true">
+      <section className="gs-card loading-panel" aria-busy="true">
+        <div className="loading-bar" aria-hidden="true" />
         <p>Loading Graduation Impact Simulator...</p>
       </section>
     );
@@ -121,6 +122,10 @@ export const GraduationSimulatorPanel: React.FC<
       </section>
     );
   }
+
+  const delta = result
+    ? result.projected_operational_readiness - result.current_operational_readiness
+    : 0;
 
   return (
     <section className="gs-root" aria-label="Graduation Impact Simulator">
@@ -147,7 +152,7 @@ export const GraduationSimulatorPanel: React.FC<
       <div className="gs-card gs-controls">
         <div>
           <span className="gs-kpi-label">
-            1. Select Outgoing / Departing Members
+            1. Select Outgoing / Departing Members ({selectedMemberIds.length} selected)
           </span>
           <div className="gs-member-grid">
             {context.members.map((m) => {
@@ -180,7 +185,8 @@ export const GraduationSimulatorPanel: React.FC<
             <select
               aria-label="Department Scope"
               value={departmentId}
-              disabled={running} onChange={e => { setResult(null); setDepartmentId(e.target.value); }}
+              disabled={running}
+              onChange={e => { setResult(null); setDepartmentId(e.target.value); }}
             >
               <option value="">Entire Organisation</option>
               {context.departments.map((d) => (
@@ -195,17 +201,24 @@ export const GraduationSimulatorPanel: React.FC<
             {running ? "Running Simulation..." : "Run Simulation"}
           </button>
 
-          <button type="button" className="quiet" disabled={running} onClick={handleReset}>
+          <button type="button" className="secondary" disabled={running} onClick={handleReset}>
             Reset Scenario
           </button>
         </div>
       </div>
 
       {/* Simulation Results */}
+      {!result && !running && (
+        <div className="gs-card empty" role="status">
+          <h2>Ready to simulate</h2>
+          <p>Choose departing members and click <strong>Run Simulation</strong> to compare operational continuity and knowledge coverage.</p>
+        </div>
+      )}
+
       {result && (
-        <>
-          <div className="gs-kpi-grid">
-            <div className="gs-card">
+        <div className="gs-section-split">
+          <div className="gs-kpi-grid" aria-label="Continuity and knowledge metrics">
+            <div className="gs-card gs-kpi-card" data-tone="before">
               <div className="gs-kpi-label">Current Process Continuity</div>
               <div className="gs-kpi-value">
                 {result.current_operational_readiness}%
@@ -213,7 +226,10 @@ export const GraduationSimulatorPanel: React.FC<
               <p>Before selected departures</p>
             </div>
 
-            <div className="gs-card">
+            <div
+              className="gs-card gs-kpi-card"
+              data-tone={result.projected_operational_readiness < 50 ? "after" : "after-safe"}
+            >
               <div className="gs-kpi-label">Post-Departure Continuity</div>
               <div
                 className={`gs-kpi-value ${
@@ -226,12 +242,12 @@ export const GraduationSimulatorPanel: React.FC<
               >
                 {result.projected_operational_readiness}%
               </div>
-              <p>
-                After {result.departing_member_ids.length} member(s) depart
-              </p>
+              <span className="gs-kpi-delta" data-drop={delta < 0}>
+                {delta === 0 ? "No change" : `${delta > 0 ? "+" : ""}${delta}%`} after {result.departing_member_ids.length} departure(s)
+              </span>
             </div>
 
-            <div className="gs-card">
+            <div className="gs-card gs-kpi-card" data-tone="coverage">
               <div className="gs-kpi-label">Stored Knowledge Coverage</div>
               <div className="gs-kpi-value">
                 {result.projected_knowledge_readiness !== null
@@ -240,18 +256,16 @@ export const GraduationSimulatorPanel: React.FC<
               </div>
               <p>
                 {result.survived_acknowledged_count} acknowledged item(s) survive
-                departure
               </p>
             </div>
 
-            <div className="gs-card">
+            <div className="gs-card gs-kpi-card" data-tone="risk">
               <div className="gs-kpi-label">Unassigned Responsibilities</div>
               <div className="gs-kpi-value gs-kpi-value--critical">
                 {result.unassigned_responsibilities.length}
               </div>
               <p>
-                {result.unacknowledged_transfers.length} unacknowledged
-                transfer(s)
+                {result.unacknowledged_transfers.length} unacknowledged transfer(s)
               </p>
             </div>
           </div>
@@ -269,12 +283,12 @@ export const GraduationSimulatorPanel: React.FC<
                 >
                   <div className="gs-process-head">
                     <div>
-                      <strong>{proc.process_name}</strong>{" "}
-                      <small>
-                        {proc.department_name} &middot; Owner:{" "}
-                        {proc.responsible_member_name} &middot; Successor:{" "}
-                        {proc.assigned_successor_name ?? "None assigned"}
-                      </small>
+                      <strong>{proc.process_name}</strong>
+                      <div className="gs-process-meta">
+                        <span className="meta-chip">{proc.department_name}</span>
+                        <span>Owner: <strong>{proc.responsible_member_name}</strong></span>
+                        <span>Successor: <strong>{proc.assigned_successor_name ?? "None assigned"}</strong></span>
+                      </div>
                     </div>
                     <span
                       className="gs-severity"
@@ -290,7 +304,8 @@ export const GraduationSimulatorPanel: React.FC<
                     <ul className="gs-reasons">
                       {proc.reasons.map((reason, idx) => (
                         <li key={`${proc.process_id}-reason-${idx}`}>
-                          <strong>[{reason.code.replaceAll("_", " ")}]</strong> {reason.explanation}
+                          <span className="gs-reason-code">{reason.code.replaceAll("_", " ")}</span>
+                          <span>{reason.explanation}</span>
                         </li>
                       ))}
                     </ul>
@@ -303,7 +318,7 @@ export const GraduationSimulatorPanel: React.FC<
                           <button
                             key={`${proc.process_id}-task-${idx}`}
                             type="button"
-                            className="gs-btn-sm"
+                            className="secondary gs-btn-sm"
                             onClick={() => onSelectHandover(task.handover_id!)}
                           >
                             {task.title}
@@ -326,7 +341,7 @@ export const GraduationSimulatorPanel: React.FC<
                         ) : (
                           <span
                             key={`${proc.process_id}-task-${idx}`}
-                            className="badge"
+                            className="gs-advisory-note"
                           >
                             {task.title}
                           </span>
@@ -345,19 +360,35 @@ export const GraduationSimulatorPanel: React.FC<
                 Missing or Unacknowledged Dependencies (
                 {result.missing_knowledge_dependencies.length})
               </h3>
-              <ul>
+              <ul className="gs-dep-list">
                 {result.missing_knowledge_dependencies.map((dep) => (
-                  <li key={dep.requirement_id}>
-                    <strong>{dep.title}</strong> ({dep.department_name} &middot;{" "}
-                    {dep.weight} pts) — Status: <strong>{dep.status}</strong>
-                    {dep.status === "Missing" && <button className="quiet" onClick={() =>
-                      onCreateHandoverForRequirement?.(dep.department_id, dep.requirement_id)}>Create handover</button>}
+                  <li key={dep.requirement_id} className="gs-dep-item">
+                    <div>
+                      <strong>{dep.title}</strong>
+                      <div className="gs-dep-meta">
+                        <span>{dep.department_name}</span>
+                        <span>&middot;</span>
+                        <span>{dep.weight} pts</span>
+                        <span className="badge" data-status={dep.status}>{dep.status}</span>
+                      </div>
+                    </div>
+                    {dep.status === "Missing" && onCreateHandoverForRequirement && (
+                      <button
+                        type="button"
+                        className="secondary gs-btn-sm"
+                        onClick={() =>
+                          onCreateHandoverForRequirement(dep.department_id, dep.requirement_id)
+                        }
+                      >
+                        Create Handover
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
             </div>
           )}
-        </>
+        </div>
       )}
     </section>
   );

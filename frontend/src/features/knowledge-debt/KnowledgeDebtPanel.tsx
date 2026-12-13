@@ -75,7 +75,8 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
 
   if (loading) {
     return (
-      <section className="kd-card" aria-busy="true">
+      <section className="kd-card loading-panel" aria-busy="true">
+        <div className="loading-bar" aria-hidden="true" />
         <p>Calculating Knowledge Debt and succession readiness...</p>
       </section>
     );
@@ -104,30 +105,49 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
             Knowledge counts towards readiness when a successor acknowledges the transfer.
           </p>
         </div>
-        <span className="kd-mode-pill">
-          {modeLabel ?? (liveMode ? "Live" : "Local demo")}
-        </span>
+        <div className="kd-header-actions">
+          <span className="kd-mode-pill">
+            {modeLabel ?? (liveMode ? "Live" : "Local demo")}
+          </span>
+          <button type="button" className="secondary kd-btn-sm" onClick={() => retry(n => n + 1)}>
+            Refresh data
+          </button>
+        </div>
       </div>
 
-      <div className="refresh-row">
-        <button className="secondary" onClick={() => retry(n => n + 1)}>Refresh data</button>
-      </div>
       {!report.configured && <p className="notice">No weighted requirements are configured for this organisation.</p>}
+
       {/* KPI Summary */}
       <div className="kd-kpi-grid">
-        <div className="kd-card">
+        <div className="kd-card kd-kpi-card" data-tone="readiness">
           <div className="kd-kpi-label">Overall Readiness</div>
           <div className="kd-kpi-value">
             {report.overall_readiness !== null
               ? `${report.overall_readiness}%`
               : "Not Configured"}
           </div>
+          {report.overall_readiness !== null && (
+            <div
+              className="kd-bar-track"
+              role="progressbar"
+              aria-valuenow={report.overall_readiness}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Overall Knowledge Readiness"
+            >
+              <div
+                className="kd-bar-fill"
+                data-risk={report.risk_level}
+                style={{ width: `${report.overall_readiness}%` }}
+              />
+            </div>
+          )}
           <span className="kd-risk-badge" data-risk={report.risk_level}>
             {RISK_LABEL[report.risk_level]}
           </span>
         </div>
 
-        <div className="kd-card">
+        <div className="kd-card kd-kpi-card" data-tone="debt">
           <div className="kd-kpi-label">Knowledge Debt</div>
           <div className="kd-kpi-value kd-kpi-value--debt">
             {report.knowledge_debt !== null
@@ -135,12 +155,11 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
               : "N/A"}
           </div>
           <p>
-            {report.acknowledged_weight} / {report.total_weight} weight points
-            acknowledged
+            {report.acknowledged_weight} / {report.total_weight} weight points acknowledged
           </p>
         </div>
 
-        <div className="kd-card">
+        <div className="kd-card kd-kpi-card" data-tone="critical">
           <div className="kd-kpi-label">Critical Unacknowledged Gaps</div>
           <div className="kd-kpi-value kd-kpi-value--critical">
             {report.missing_critical_requirements.length}
@@ -150,7 +169,7 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
       </div>
 
       <div className="kd-formula">
-        <strong>Deterministic Formula:</strong> {report.formula}
+        <strong>Deterministic Formula:</strong> <span>{report.formula}</span>
       </div>
 
       {/* Department Readiness Comparison */}
@@ -160,13 +179,13 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
           {report.departments.map((dept) => (
             <div key={dept.department_id} className="kd-bar-row">
               <div className="kd-bar-meta">
-                <strong>
-                  {dept.department_name}{" "}
+                <div className="kd-bar-title">
+                  <strong>{dept.department_name}</strong>
                   <span className="kd-risk-badge" data-risk={dept.risk_level}>
                     {RISK_LABEL[dept.risk_level]}
                   </span>
-                </strong>
-                <span>
+                </div>
+                <span className="kd-bar-score">
                   {dept.readiness_score !== null
                     ? `${dept.readiness_score}% Ready · ${dept.knowledge_debt}% Debt (${dept.acknowledged_weight}/${dept.total_weight} pts)`
                     : "Not Configured"}
@@ -193,7 +212,7 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
 
       {/* Missing Critical Requirements */}
       <div className="kd-card">
-        <h3>Critical Knowledge Gaps</h3>
+        <h3>Critical Knowledge Gaps ({report.missing_critical_requirements.length})</h3>
         {report.missing_critical_requirements.length === 0 ? (
           <p>{report.configured ? "All critical requirements are acknowledged." : "No critical requirements configured."}</p>
         ) : (
@@ -202,15 +221,17 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
               <li key={req.requirement_id} className="kd-critical-item">
                 <div>
                   <strong>{req.title}</strong>
-                  <small>
-                    {req.department_name} &middot; Weight: {req.weight} pts
-                    &middot; Current state: <strong>{req.status}</strong>
-                  </small>
+                  <div className="kd-item-meta">
+                    <span>{req.department_name}</span>
+                    <span>&middot;</span>
+                    <span>{req.weight} pts</span>
+                    <span className="badge" data-status={req.status}>{req.status}</span>
+                  </div>
                 </div>
                 {req.resolved_handover_id && onSelectHandover ? (
                   <button
                     type="button"
-                    className="kd-btn-sm"
+                    className="secondary kd-btn-sm"
                     onClick={() => onSelectHandover(req.resolved_handover_id!)}
                   >
                     Review Handover
@@ -226,7 +247,7 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
                       )
                     }
                   >
-                    Document Gap
+                    Create Handover
                   </button>
                 ) : null}
               </li>
@@ -235,16 +256,32 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
         )}
       </div>
 
-      {report.recommended_next_actions.length > 0 && <div className="kd-card">
-        <h3>Recommended actions</h3>
-        <ul className="kd-critical-list">{report.recommended_next_actions.map(action =>
-          <li key={action.action_id} className="kd-critical-item">
-            <div><strong>{action.title}</strong><small>{action.description}</small></div>
-            {action.handover_id ? <button className="quiet" onClick={() => onSelectHandover?.(action.handover_id!)}>Review</button>
-              : action.requirement_id && <button className="quiet" onClick={() =>
-                onCreateHandoverForRequirement?.(action.department_id, action.requirement_id!)}>Create handover</button>}
-          </li>)}</ul>
-      </div>}
+      {report.recommended_next_actions.length > 0 && (
+        <div className="kd-card">
+          <h3>Recommended Next Actions ({report.recommended_next_actions.length})</h3>
+          <ul className="kd-critical-list">
+            {report.recommended_next_actions.map(action => (
+              <li key={action.action_id} className="kd-action-item">
+                <div>
+                  <strong>{action.title}</strong>
+                  <small>{action.description}</small>
+                </div>
+                {action.handover_id ? (
+                  <button type="button" className="secondary kd-btn-sm" onClick={() => onSelectHandover?.(action.handover_id!)}>
+                    Review Handover
+                  </button>
+                ) : action.requirement_id ? (
+                  <button type="button" className="secondary kd-btn-sm" onClick={() =>
+                    onCreateHandoverForRequirement?.(action.department_id, action.requirement_id!)}>
+                    Create Handover
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Required Knowledge Table */}
       {requirements.length > 0 && (
         <div className="kd-card">
@@ -283,19 +320,23 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
                       <strong>{req.title}</strong>
                       <small>{req.description}</small>
                     </td>
-                    <td>{req.department_name}</td>
-                    <td>{req.weight}</td>
-                    <td>{req.critical ? "Critical" : "Standard"}</td>
-                    <td>
+                    <td className="kd-cell-nowrap">{req.department_name}</td>
+                    <td className="kd-cell-nowrap">{req.weight} pts</td>
+                    <td className="kd-cell-nowrap">
+                      <span className="kd-crit-pill" data-critical={req.critical}>
+                        {req.critical ? "Critical" : "Standard"}
+                      </span>
+                    </td>
+                    <td className="kd-cell-nowrap">
                       <span className="badge" data-status={req.status}>
                         {req.status}
                       </span>
                     </td>
-                    <td>
+                    <td className="kd-cell-nowrap">
                       {req.resolved_handover_id && onSelectHandover ? (
                         <button
                           type="button"
-                          className="quiet kd-btn-sm"
+                          className="secondary kd-btn-sm"
                           onClick={() =>
                             onSelectHandover(req.resolved_handover_id!)
                           }
