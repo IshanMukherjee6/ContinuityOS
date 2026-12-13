@@ -1,3 +1,4 @@
+Project URL: https://continuityos.amplify.app/
 # ContinuityOS
 
 **People graduate. Knowledge shouldn't.**
