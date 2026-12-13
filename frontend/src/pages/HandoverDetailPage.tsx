@@ -3,7 +3,8 @@ import type {
   AiSummaryOutput,
   HandoverDetailResponse,
 } from "../../../backend/src/types/handover";
-import { acknowledgeHandover, fetchHandoverDetail } from "../api/client";
+import { useWorkspace } from "../api/workspace";
+import { HandoverFormPage } from "./HandoverFormPage";
 import { AiSuggestionsPanel } from "../components/AiSuggestionsPanel";
 
 interface HandoverDetailPageProps {
@@ -19,6 +20,10 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
   currentUserId,
   onBack,
 }) => {
+  const { demo, api, displayName } = useWorkspace();
+  const [editing, setEditing] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [revision, setRevision] = useState(0);
   const [detail, setDetail] = useState<HandoverDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [acknowledging, setAcknowledging] = useState(false);
@@ -29,7 +34,8 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
     if (unavailableReason) return;
     let active = true;
     setLoading(true);
-    fetchHandoverDetail(handoverId)
+    setError(null);
+    api.fetchHandoverDetail(handoverId)
       .then((res) => {
         if (active) setDetail(res);
       })
@@ -42,14 +48,15 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
     return () => {
       active = false;
     };
-  }, [handoverId, unavailableReason]);
+  }, [api, handoverId, unavailableReason, revision]);
 
   const handleAcknowledge = async () => {
     setAcknowledging(true);
     setError(null);
     try {
-      const updated = await acknowledgeHandover(handoverId);
-      setDetail((prev) => (prev ? { ...prev, handover: updated } : prev));
+      await api.acknowledgeHandover(handoverId);
+      setFeedback("Receipt acknowledged.");
+      setRevision(n => n + 1);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to acknowledge.");
     } finally {
@@ -67,23 +74,44 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
     );
   }
   if (loading) return <p>Loading handover...</p>;
-  if (error) return <p role="alert">{error}</p>;
-  if (!detail) return <p>Handover not found.</p>;
+  if (error || !detail) return (
+    <main className="handover-detail-page">
+      <p role="alert">{error || "Handover not found."}</p>
+      <button onClick={() => setRevision(n => n + 1)}>Reload handover</button>
+      <button className="quiet" onClick={onBack}>Back to Dashboard</button>
+    </main>
+  );
 
   const { handover, attachments, activity } = detail;
   const isRecipient = handover.recipient_user_ids.includes(currentUserId);
+  const editable = handover.status === "Draft" && handover.sender_user_id === currentUserId;
+
+  if (editing && editable) return (
+    <HandoverFormPage initialHandover={handover}
+      onCancel={() => { setEditing(false); setRevision(n => n + 1); }}
+      onSaved={saved => {
+        setFeedback(saved.status === "Shared" ? "Handover shared." : "Draft saved.");
+        setEditing(false);
+        setRevision(n => n + 1);
+      }}
+    />
+  );
 
   return (
     <main className="handover-detail-page">
-      <button type="button" onClick={onBack}>
+      <button className="quiet" type="button" onClick={onBack}>
         Back to Dashboard
       </button>
 
+      {feedback && <div className="success" role="status">{feedback}</div>}
       <header>
         <h1>{handover.title || "(Untitled)"}</h1>
         <p>
-          Status: <strong>{handover.status}</strong> | Sender: {handover.sender_user_id}
+          <strong className="badge" data-status={handover.status}>{handover.status}</strong>{" "}
+          {handover.category} · {handover.priority}
         </p>
+        <p>From {displayName(handover.sender_user_id)} · To {handover.recipient_user_ids.map(displayName).join(", ") || "be selected"}</p>
+        {handover.description && <p>{handover.description}</p>}
         {handover.shared_at && (
           <p>Shared: {new Date(handover.shared_at).toLocaleString()}</p>
         )}
@@ -93,6 +121,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
           </p>
         )}
       </header>
+      {editable && <button onClick={() => { setFeedback(""); setEditing(true); }}>Edit draft</button>}
 
       <section>
         <h2>Context</h2>
@@ -130,7 +159,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
         </ul>
       </section>
 
-      <section>
+      {(!demo || attachments.length > 0) && <section>
         <h2>Attachments ({attachments.length})</h2>
         <ul>
           {attachments.map((att) => (
@@ -139,7 +168,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
 
       {isRecipient && handover.status === "Shared" && (
         <button type="button" disabled={acknowledging} onClick={handleAcknowledge}>
@@ -147,10 +176,10 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
         </button>
       )}
 
-      <AiSuggestionsPanel
+      {!demo && <AiSuggestionsPanel
         handoverId={handover.handover_id}
         onAccept={(output) => setAcceptedAi(output)}
-      />
+      />}
 
       {acceptedAi && (
         <section>
@@ -164,7 +193,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
         <ul>
           {activity.map((ev) => (
             <li key={ev.event_id}>
-              {ev.event_type} by {ev.actor_user_id} at{" "}
+              {ev.event_type} by {displayName(ev.actor_user_id)} at{" "}
               {new Date(ev.event_timestamp).toLocaleString()}
             </li>
           ))}

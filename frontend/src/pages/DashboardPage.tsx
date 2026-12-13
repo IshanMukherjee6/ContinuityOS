@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { Handover } from "../../../backend/src/types/handover";
-import { fetchHandovers } from "../api/client";
+import { useWorkspace } from "../api/workspace";
 
 interface DashboardPageProps {
   unavailableReason?: string;
@@ -13,6 +13,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onCreateNew,
   onSelectHandover,
 }) => {
+  const { demo, api, displayName } = useWorkspace();
   const [tab, setTab] = useState<"incoming" | "outgoing">("incoming");
   const [handovers, setHandovers] = useState<Handover[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,7 +25,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setHandovers([]);
     setLoading(true);
     setError(null);
-    fetchHandovers(tab)
+    api.fetchHandovers(tab)
       .then((items) => {
         if (active) setHandovers(items);
       })
@@ -37,12 +38,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     return () => {
       active = false;
     };
-  }, [tab, unavailableReason]);
+  }, [api, tab, unavailableReason]);
 
   return (
     <main className="dashboard-page">
       <header>
         <div>
+          {demo && <p className="eyebrow">{demo.organisation}</p>}
           <h1>Handover Vault</h1>
           <p>People graduate. Knowledge shouldn't.</p>
         </div>
@@ -100,9 +102,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         {handovers.map((h) => (
           <li key={h.handover_id}>
             <button type="button" onClick={() => onSelectHandover(h.handover_id)}>
-              <strong>{h.title || "(Untitled draft)"}</strong>
-              <span> [{h.status}]</span>
-              <span> Updated: {new Date(h.updated_at).toLocaleString()}</span>
+              <span className="record-title">
+                <strong>{h.title || "(Untitled draft)"}</strong>
+                <small>{h.category && h.category + " · "}
+                  {tab === "incoming" ? "From " + displayName(h.sender_user_id)
+                    : h.recipient_user_ids.length ? "To " + h.recipient_user_ids.map(displayName).join(", ") : "No recipient yet"}
+                </small>
+              </span>
+              <span className="badge" data-status={h.status}>{h.status}</span>
+              <small>Updated {new Date(h.updated_at).toLocaleDateString()}</small>
             </button>
           </li>
         ))}

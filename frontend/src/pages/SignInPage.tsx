@@ -1,12 +1,15 @@
 import React, { useState } from "react";
 import { signInWithCognito } from "../auth/cognito";
+import { useWorkspace } from "../api/workspace";
 
 interface SignInPageProps {
+  onSelectIdentity?: (id: string) => void;
   unavailableReason?: string;
   onSignedIn: () => void;
 }
 
-export const SignInPage: React.FC<SignInPageProps> = ({ onSignedIn, unavailableReason }) => {
+export const SignInPage: React.FC<SignInPageProps> = ({ onSignedIn, unavailableReason, onSelectIdentity }) => {
+  const { demo } = useWorkspace();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +29,21 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onSignedIn, unavailableR
       setLoading(false);
     }
   };
+
+  if (demo && onSelectIdentity) return (
+    <main className="signin-page demo-login">
+      <p className="eyebrow">{demo.organisation}</p>
+      <h1>Choose a demo identity</h1>
+      <p>Explore handovers as a fictional member. Data stays in this browser. No password is needed.</p>
+      {demo.members.map(m => (
+        <button key={m.id} onClick={() => onSelectIdentity(m.id)}>
+          <span className="avatar">{m.name.split(" ").map(word => word[0]).join("")}</span>
+          <span>{m.name}<small>{m.role}</small></span>
+          <span aria-hidden="true">→</span>
+        </button>
+      ))}
+    </main>
+  );
 
   return (
     <main className="signin-page">

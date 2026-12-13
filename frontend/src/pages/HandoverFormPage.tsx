@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { Handover } from "../../../backend/src/types/handover";
-import { saveHandoverDraft, shareHandover } from "../api/client";
+import { useWorkspace } from "../api/workspace";
+import { submitDraft } from "../api/workflow";
 
 interface HandoverFormPageProps {
   unavailableReason?: string;
@@ -15,6 +16,9 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
   onSaved,
   onCancel,
 }) => {
+  const { demo, api } = useWorkspace();
+  const [saved, setSaved] = useState(initialHandover ?? null);
+  const [tasks, setTasks] = useState(initialHandover?.pending_tasks ?? []);
   const [title, setTitle] = useState(initialHandover?.title ?? "");
   const [description, setDescription] = useState(initialHandover?.description ?? "");
   const [recipientsRaw, setRecipientsRaw] = useState(
@@ -46,44 +50,17 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean),
-    expectedUpdatedAt: initialHandover?.updated_at,
+    pending_tasks: tasks.filter(task => task.title.trim()),
   });
 
-  const handleSaveDraft = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (unavailableReason) return;
+  const submit = async (share: boolean) => {
+    if (saving || unavailableReason) return;
     setSaving(true);
     setError(null);
     try {
-      const saved = await saveHandoverDraft(
-        initialHandover?.handover_id ?? null,
-        buildPayload()
-      );
-      onSaved(saved);
+      onSaved(await submitDraft(api, saved, buildPayload(), share, setSaved));
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to save draft.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleShare = async () => {
-    if (unavailableReason) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const payload = buildPayload();
-      const saved = await saveHandoverDraft(
-        initialHandover?.handover_id ?? null,
-        payload
-      );
-      const shared = await shareHandover(
-        saved.handover_id,
-        payload.recipient_user_ids
-      );
-      onSaved(shared);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to share handover.");
+      setError(err instanceof Error ? err.message : "Unable to save handover.");
     } finally {
       setSaving(false);
     }
@@ -91,11 +68,11 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
 
   return (
     <main className="handover-form-page">
-      <h1>{initialHandover ? "Edit Handover" : "Create Handover"}</h1>
+      <h1>{saved ? "Edit Handover" : "Create Handover"}</h1>
       {unavailableReason && <p className="notice" role="status">Preview only. Changes cannot be saved or shared. {unavailableReason}</p>}
       <p>Do not store passwords, API keys, or access tokens in handover content.</p>
 
-      <form onSubmit={handleSaveDraft}>
+      <form onSubmit={event => { event.preventDefault(); void submit(false); }}>
         <label>
           Title
           <input value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -104,13 +81,23 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
           Short Description
           <input value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
-        <label>
+        {demo ? (
+          <label>
+            Recipient
+            <select value={recipientsRaw} onChange={e => setRecipientsRaw(e.target.value)}>
+              <option value="">Choose later</option>
+              {demo.members.filter(m => m.id !== demo.current()?.id).map(m =>
+                <option key={m.id} value={m.id}>{m.name} · {m.role}</option>
+              )}
+            </select>
+          </label>
+        ) : <label>
           Recipient User IDs (comma-separated)
           <input
             value={recipientsRaw}
             onChange={(e) => setRecipientsRaw(e.target.value)}
           />
-        </label>
+        </label>}
         <label>
           Current Situation / Context
           <textarea value={context} onChange={(e) => setContext(e.target.value)} />
@@ -122,6 +109,19 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
             onChange={(e) => setCompletedRaw(e.target.value)}
           />
         </label>
+        <section className="tasks">
+          <h2>Pending tasks</h2>
+          {tasks.map((task, index) => (
+            <div key={task.id}>
+              <input aria-label={"Task " + (index + 1)} value={task.title} placeholder="Task title"
+                onChange={e => setTasks(tasks.map(t => t.id === task.id ? { ...t, title: e.target.value } : t))} />
+              <button type="button" className="quiet" onClick={() => setTasks(tasks.filter(t => t.id !== task.id))}>Remove</button>
+            </div>
+          ))}
+          <button type="button" className="quiet" onClick={() => setTasks([...tasks, {
+            id: crypto.randomUUID(), title: "", description: "", status: "Pending", due_date: null,
+          }])}>+ Add task</button>
+        </section>
         <label>
           Blockers & Risks (one per line)
           <textarea
@@ -134,12 +134,12 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
 
         <div>
           <button type="submit" disabled={saving || !!unavailableReason}>
-            Save Draft
+            {saving ? "Saving…" : "Save Draft"}
           </button>
-          <button type="button" disabled={saving || !!unavailableReason} onClick={handleShare}>
+          <button type="button" disabled={saving || !!unavailableReason} onClick={() => submit(true)}>
             Share Handover
           </button>
-          <button type="button" onClick={onCancel}>
+          <button type="button" className="quiet" disabled={saving} onClick={onCancel}>
             Cancel
           </button>
         </div>
