@@ -67,7 +67,7 @@ The AWS-02 audit snapshot identified:
 | Area | Audit finding | Required action |
 |---|---|---|
 | Backend package manifest | Missing backend/package.json | Create/complete backend package configuration |
-| Backend TypeScript configuration | Missing backend/tsconfig.json | Create/complete TypeScript configuration |
+| Backend TypeScript configuration | Missing backend/tsconfig.json | Create/complete TypeScript configuration (emitting `dist/handlers/*.js` to match `infra/template.yaml`) |
 | Generated dependencies | node_modules tracked | Remove generated dependencies from Git tracking safely |
 | Root package manifests | Root package files present | Verify whether accidental before removing; do not assume |
 | Core handover handlers | Existing work is reusable but incomplete/unverified | Inspect, preserve, complete and test |
@@ -108,6 +108,7 @@ Core backend:
 - backend/src/handlers/aiExitInterview.ts
 - backend/src/lib/
 - backend/src/types/handover.ts
+- Ishan's dedicated backend test files (e.g., `backend/tests/` or `backend/src/**/*.test.ts`)
 
 AI Exit Interview frontend feature:
 
@@ -573,6 +574,15 @@ Do not claim a real Bedrock call, S3 verification, Cognito authorization, or AWS
 14. Run applicable unit/integration tests and distinguish mocked from real AWS tests.
 15. Push completed work to ISHAN; do not merge into main.
 16. Provide the final handoff report so Karan can integrate the verified branch.
+
+### Target execution milestones (from AWS-02.pdf)
+
+- **Phase 1 (Immediate):** Clean `ISHAN` branch and make the backend compile (`backend/package.json`, `backend/tsconfig.json`).
+- **Phase 2:** Complete core handover lifecycle, authorization, attachment verification, and AI Exit Interview backend/module.
+- **Phase 3:** Run backend tests and publish API contracts, handler exports, and AWS requirements for Karan's integration.
+- **Phase 4 (Post-deployment):** Support backend integration fixes, live API verification, and README/backend documentation.
+
+If time becomes tight, prioritise working, tested core software and the end-to-end handover-to-readiness demonstration over secondary enhancements.
 
 ---
 
