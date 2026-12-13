@@ -615,6 +615,15 @@ For every test run, report:
 
 Do not claim a real Bedrock call, S3 verification, Cognito authorization, or AWS deployment unless it was actually tested against the corresponding AWS environment.
 
+### 13.6 Automated test suites & verification plan
+
+- **Framework & convention:** `backend/package.json` uses `tsx --test tests/*.test.ts` (Node test runner via `tsx`), alongside `backend/tests/handover.test.ts`. Reuse the existing runner and utilities without adding duplicate test frameworks.
+- **Target test files:**
+  - `backend/tests/attachments.test.ts` — valid upload (`PendingUpload` + presigned URL), missing/invalid metadata & unsupported file types, unauthorized upload/access/download, successful S3 `HeadObject` verification -> `Committed`, verification when S3 object is missing or metadata mismatches (must not become `Committed`), and authorized download (mocking S3 and DynamoDB).
+  - `backend/tests/aiExitInterview.test.ts` — `POST /handovers/{handoverId}/ai-interview`: valid request/answer, empty/missing answer, missing/nonexistent handover ID, unauthorized/recipient/unrelated user rejection, draft-owner permission & non-Draft rejection, mocked Bedrock success & structured output validation, malformed Bedrock output, Bedrock unavailable/failure & manual fallback (mocking Bedrock and DynamoDB).
+  - `backend/tests/authorization.test.ts` — missing/invalid/malformed auth token or missing `sub` identity, unauthenticated calls to create/get/update/share/acknowledge/archive, unauthorized cross-user access, recipient attempting sender-only ops, sender attempting recipient-only ops, editing non-Draft handovers, accessing attachments of another handover, and verifying rejected requests do not mutate DynamoDB or invoke S3/Bedrock.
+- **Rules & verification:** Do not modify application source code just to make a test pass; document any discovered implementation bug separately (file, expected vs. actual behavior). Run `npm ci`, `npm run build`, `npm run typecheck`, `npm test`, and `npm audit` from `backend/`, and report test files, case counts, covered scenarios, build/typecheck/test/audit results, discovered bugs, pending AWS integration tests, and confirmation that no shared integration files were modified.
+
 ---
 
 ## 14. Implementation order
