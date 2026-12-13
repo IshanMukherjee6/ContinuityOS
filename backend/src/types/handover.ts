@@ -17,6 +17,8 @@ export interface ReferenceLink {
 }
 
 export interface Handover {
+  organisation_id?: string;
+  requirement_ids?: string[];
   handover_id: string;
   title: string;
   description: string;
@@ -42,6 +44,7 @@ export interface Attachment {
   attachment_id: string;
   handover_id: string;
   s3_object_key: string;
+  s3_version_id?: string;
   file_name: string;
   content_type: string;
   size_bytes: number;
@@ -84,6 +87,48 @@ export interface AiSummaryOutput {
   missing_information: string[];
 }
 
+export interface InterviewRequirement {
+  requirement_id: string;
+  label: string;
+  importance?: "Required" | "Recommended";
+  criticality?: "Low" | "Medium" | "High" | "Critical";
+}
+
+export interface InterviewTurn {
+  question: string;
+  answer: string;
+}
+
+export interface AiExitInterviewRequest {
+  category: string;
+  requirements: InterviewRequirement[];
+  currentAnswer: string;
+  history: InterviewTurn[];
+  finishRequested?: boolean;
+}
+
+export interface AiKnowledgeItemSuggestion {
+  title: string;
+  requirement_id: string | null;
+  content: string;
+  source_turn_index: number;
+}
+
+export interface AiMissingRequirement {
+  requirement_id: string;
+  reason: string;
+  suggested_follow_up: string | null;
+}
+
+export interface AiExitInterviewResponse {
+  status: "continue" | "ready_for_review";
+  nextQuestion: string | null;
+  summary: string;
+  knowledgeItems: AiKnowledgeItemSuggestion[];
+  missingRequirements: AiMissingRequirement[];
+  warnings: string[];
+}
+
 export interface ApiError {
   error: string;
   message: string;
@@ -96,6 +141,7 @@ export interface ValidationError {
 }
 
 export interface CreateOrUpdateHandoverInput {
+  requirement_ids?: string[];
   title?: string;
   description?: string;
   category?: string;

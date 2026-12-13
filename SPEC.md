@@ -1,5 +1,9 @@
 # Handover Vault — Product & Technical Specification
 
+> Historical design brief. For the integrated feature set and current runtime, see the
+> [ContinuityOS README](README.md). Follow the [deployment runbook](docs/F08_DEPLOYMENT.md)
+> for packaging and AWS setup. The proposed acceptance criteria below do not establish deployment status.
+
 **Status:** Initial specification for the hackathon MVP  
 **Repository:** `IshanMukherjee6/AWS`  
 **Scope:** Specification and implementation blueprint only. This document defines target file paths, function signatures, and edge cases without writing source code.

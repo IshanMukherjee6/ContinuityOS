@@ -44,7 +44,7 @@ export const AiSuggestionsPanel: React.FC<AiSuggestionsPanelProps> = ({
       {error && <p role="alert">{error}</p>}
 
       {suggestion && (
-        <div>
+        <div className="ai-suggestion-box">
           <h3>Suggested Summary</h3>
           <p>{suggestion.summary}</p>
 
@@ -59,12 +59,14 @@ export const AiSuggestionsPanel: React.FC<AiSuggestionsPanelProps> = ({
             </>
           )}
 
-          <button type="button" onClick={() => onAccept(suggestion)}>
-            Confirm & Apply Suggestion
-          </button>
-          <button type="button" onClick={() => setSuggestion(null)}>
-            Dismiss
-          </button>
+          <div className="ai-suggestion-actions">
+            <button type="button" className="kd-btn-sm" onClick={() => onAccept(suggestion)}>
+              Confirm & Apply Suggestion
+            </button>
+            <button type="button" className="secondary kd-btn-sm" onClick={() => setSuggestion(null)}>
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
     </aside>

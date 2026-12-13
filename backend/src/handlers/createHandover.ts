@@ -1,6 +1,7 @@
+import { organisationUser } from "../lib/organisation";
 import { randomUUID } from "crypto";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
-import { getAuthenticatedUser, HttpError } from "../lib/auth";
+import { HttpError } from "../lib/auth";
 import { validateDraftInput } from "../lib/validation";
 import { putHandover } from "../lib/dynamo";
 import { recordActivityEvent } from "../lib/activity";
@@ -18,13 +19,17 @@ export async function createHandoverHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    const user = getAuthenticatedUser(event);
+    const user = await organisationUser(event);
     const parsedBody = event.body ? JSON.parse(event.body) : {};
     const input = validateDraftInput(parsedBody);
+    await user.validateRequirements(input.requirement_ids);
+    if (input.recipient_user_ids) input.recipient_user_ids = user.recipients(input.recipient_user_ids);
 
     const now = new Date().toISOString();
     const handover: Handover = {
       handover_id: randomUUID(),
+      organisation_id: user.organisationId,
+      requirement_ids: input.requirement_ids ?? [],
       title: input.title ?? "",
       description: input.description ?? "",
       category: input.category,

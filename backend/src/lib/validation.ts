@@ -42,6 +42,12 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
   const raw = payload as Record<string, unknown>;
   const errors: ValidationError[] = [];
 
+  if (raw.requirement_ids !== undefined && (
+    !Array.isArray(raw.requirement_ids) || raw.requirement_ids.length > 50 ||
+    !raw.requirement_ids.every(id => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(id))
+  )) {
+    errors.push({ field: "requirement_ids", message: "Expected up to 50 valid requirement IDs of at most 128 characters." });
+  }
   if (raw.title !== undefined && typeof raw.title !== "string") {
     errors.push({ field: "title", message: "title must be a string." });
   }
@@ -54,11 +60,16 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
   if (raw.recipient_user_ids !== undefined) {
     if (
       !Array.isArray(raw.recipient_user_ids) ||
-      !raw.recipient_user_ids.every((id) => typeof id === "string" && id.trim().length > 0)
+      !raw.recipient_user_ids.every((id) => typeof id === "string" && id.trim() === id && id.length > 0 && id.length <= 128)
     ) {
       errors.push({
         field: "recipient_user_ids",
         message: "recipient_user_ids must be an array of non-empty strings.",
+      });
+    } else if (raw.recipient_user_ids.length > 1) {
+      errors.push({
+        field: "recipient_user_ids",
+        message: "At most one designated successor is supported for the MVP.",
       });
     }
   }
@@ -71,6 +82,7 @@ export function validateDraftInput(payload: unknown): CreateOrUpdateHandoverInpu
   }
 
   return {
+    requirement_ids: Array.isArray(raw.requirement_ids) ? [...new Set<string>(raw.requirement_ids)] : undefined,
     title: raw.title as string | undefined,
     description: raw.description as string | undefined,
     category: typeof raw.category === "string" ? raw.category : undefined,
@@ -95,21 +107,22 @@ export function validateReadyToShare(handover: Handover): ValidationError[] {
   if (!handover.recipient_user_ids || handover.recipient_user_ids.length === 0) {
     errors.push({
       field: "recipient_user_ids",
-      message: "At least one recipient is required before sharing.",
+      message: "One designated successor is required before sharing.",
     });
-  }
-  if (
-    handover.recipient_user_ids.length === 1 &&
-    handover.recipient_user_ids[0] === handover.sender_user_id
-  ) {
+  } else if (handover.recipient_user_ids.length > 1) {
     errors.push({
       field: "recipient_user_ids",
-      message: "Sender cannot share a handover with themselves as the sole recipient.",
+      message: "At most one designated successor is supported for the MVP.",
+    });
+  } else if (handover.recipient_user_ids.includes(handover.sender_user_id)) {
+    errors.push({
+      field: "recipient_user_ids",
+      message: "Sender cannot share a handover with themselves.",
     });
   }
   if (
     (!handover.context || handover.context.trim().length === 0) &&
-    handover.pending_tasks.length === 0
+    !handover.pending_tasks.some(task => typeof task?.title === "string" && task.title.trim().length > 0)
   ) {
     errors.push({
       field: "context",
@@ -121,7 +134,7 @@ export function validateReadyToShare(handover: Handover): ValidationError[] {
 }
 
 export function validateAttachmentRequest(input: CreateAttachmentInput): void {
-  if (!input.file_name || input.file_name.trim().length === 0) {
+  if (typeof input?.file_name !== "string" || input.file_name.length > 200 || /[\\/\r\n]/.test(input.file_name) || input.file_name.trim().length === 0) {
     throw new HttpError(400, "INVALID_ATTACHMENT", "file_name is required.");
   }
 
@@ -138,7 +151,7 @@ export function validateAttachmentRequest(input: CreateAttachmentInput): void {
     );
   }
 
-  if (!Number.isFinite(input.size_bytes) || input.size_bytes <= 0 || input.size_bytes > MAX_ATTACHMENT_BYTES) {
+  if (!Number.isSafeInteger(input.size_bytes) || input.size_bytes <= 0 || input.size_bytes > MAX_ATTACHMENT_BYTES) {
     throw new HttpError(
       400,
       "INVALID_FILE_SIZE",

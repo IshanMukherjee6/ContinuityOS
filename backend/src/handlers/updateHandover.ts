@@ -1,5 +1,6 @@
+import { organisationUser } from "../lib/organisation";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
-import { assertCanEditHandover, getAuthenticatedUser, HttpError } from "../lib/auth";
+import { assertCanEditHandover, HttpError } from "../lib/auth";
 import { validateDraftInput } from "../lib/validation";
 import { getHandoverById, updateHandoverRecord } from "../lib/dynamo";
 import { recordActivityEvent } from "../lib/activity";
@@ -16,13 +17,13 @@ export async function updateHandoverHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    const user = getAuthenticatedUser(event);
+    const user = await organisationUser(event);
     const handoverId = event.pathParameters?.handoverId;
     if (!handoverId) {
       throw new HttpError(400, "MISSING_ID", "handoverId path parameter is required.");
     }
 
-    const existing = await getHandoverById(handoverId);
+    const existing = await getHandoverById(handoverId, user.organisationId);
     if (!existing) {
       throw new HttpError(404, "NOT_FOUND", "Handover not found.");
     }
@@ -31,6 +32,8 @@ export async function updateHandoverHandler(
 
     const parsedBody = event.body ? JSON.parse(event.body) : {};
     const input = validateDraftInput(parsedBody);
+    await user.validateRequirements(input.requirement_ids);
+    if (input.recipient_user_ids) input.recipient_user_ids = user.recipients(input.recipient_user_ids);
     const expectedUpdatedAt = input.expectedUpdatedAt ?? existing.updated_at;
 
     const { expectedUpdatedAt: _ignored, ...fields } = input;
@@ -40,6 +43,7 @@ export async function updateHandoverHandler(
         ...fields,
         updated_at: new Date().toISOString(),
       },
+      existing.status,
       expectedUpdatedAt
     );
 
