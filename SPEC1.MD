@@ -162,14 +162,19 @@ The audit specifically identified:
 
 Requirements:
 
-1. Remove generated dependency directories from Git tracking without deleting required source files.
-2. Verify whether root package manifests are accidental and unnecessary before removing them. The backend must have its own package manifest and lockfile.
-3. Preserve useful AI Exit Interview implementation and documentation.
-4. Review earlier API-client and SAM-template changes. Extract their required behavior into documented API and infrastructure requirements, then coordinate with Karan before reconciling or removing those changes.
-5. Do not silently discard useful implementation.
-6. Do not rewrite shared history.
-7. Do not force-push.
-8. Do not merge into main.
+1. Add a root `.gitignore` (coordinate with Karan if shared root configuration is affected) that ignores all `node_modules/` directories and `backend/dist/` (plus `.env` / build artifacts).
+2. Remove root `node_modules/` from Git tracking without deleting required source files.
+3. Remove `backend/node_modules/` from Git tracking (if tracked/created).
+4. Remove `backend/dist/` from Git tracking (if tracked/created).
+5. Preserve backend source files (`backend/src/`), backend package manifests (`backend/package.json`, `backend/package-lock.json`), and `backend/tsconfig.json`.
+6. Preserve frontend source files (`frontend/src/`) and frontend package manifests (`frontend/package.json`, `frontend/package-lock.json`).
+7. Verify whether root `package.json` and `package-lock.json` are accidental and unnecessary before removing them. The backend must have its own package manifest and lockfile.
+8. Preserve useful AI Exit Interview implementation and documentation.
+9. Review earlier API-client (`frontend/src/api/client.ts`) and SAM-template (`infra/template.yaml`) changes. Extract their required behavior into documented API and infrastructure requirements, then coordinate with Karan before reconciling or removing those changes.
+10. Do not silently discard useful implementation.
+11. Do not rewrite shared history.
+12. Do not force-push.
+13. Do not merge into main.
 
 Report exactly what was removed, retained, or handed over for coordination.
 
