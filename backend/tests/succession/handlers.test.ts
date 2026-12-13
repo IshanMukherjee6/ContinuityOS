@@ -13,11 +13,13 @@ import {
 } from "../../src/succession/fixtures";
 import {
   buildSeedDynamoItems,
+  filterHandoversForOrganisation,
   InMemorySuccessionDataSource,
   matchAuthorisedMember,
+  matchProductionCognitoMember,
 } from "../../src/succession/repository";
 
-test("Succession authz: maps Cognito sub UUIDs and rejects unmapped users with 403", async () => {
+test("Succession authz: strict production Cognito sub matcher rejects email-only matches and unmapped users", () => {
   const mappedMembers = SEED_MEMBERS.map((m) =>
     m.member_id === "aster-lina"
       ? { ...m, cognito_sub: "cognito-sub-lina-001" }
@@ -25,39 +27,68 @@ test("Succession authz: maps Cognito sub UUIDs and rejects unmapped users with 4
   );
 
   // Mapped Cognito sub succeeds
-  const lina = matchAuthorisedMember(mappedMembers, {
+  const lina = matchProductionCognitoMember(mappedMembers, {
     userId: "cognito-sub-lina-001",
-    email: "wrong@example.com",
+    email: "ignored@example.com",
   });
   assert.equal(lina.member_id, "aster-lina");
 
-  // Unmapped random Cognito sub is rejected (403 FORBIDDEN)
+  // Unverified email match without cognito_sub is rejected in production mode (403 FORBIDDEN)
   assert.throws(
     () =>
-      matchAuthorisedMember(mappedMembers, {
-        userId: "cognito-sub-stranger-999",
-        email: "stranger@example.com",
+      matchProductionCognitoMember(mappedMembers, {
+        userId: "cognito-sub-kai-unmapped",
+        email: "kai.rao@asterrobotics.example",
       }),
     (err: { statusCode?: number; code?: string }) =>
       err.statusCode === 403 && err.code === "FORBIDDEN"
   );
 
-  // Once cognito_sub is bound, another user claiming that email with a different sub is rejected
+  // Unmapped random Cognito sub is rejected (403 FORBIDDEN)
   assert.throws(
     () =>
-      matchAuthorisedMember(mappedMembers, {
-        userId: "cognito-sub-imposter-777",
-        email: "lina.sen@asterrobotics.example",
+      matchProductionCognitoMember(mappedMembers, {
+        userId: "cognito-sub-stranger-999",
       }),
-    (err: { statusCode?: number }) => err.statusCode === 403
+    (err: { statusCode?: number; code?: string }) =>
+      err.statusCode === 403 && err.code === "FORBIDDEN"
   );
 
-  // Unbound member with verified matching email is accepted
-  const kai = matchAuthorisedMember(mappedMembers, {
-    userId: "cognito-sub-kai-002",
-    email: "kai.rao@asterrobotics.example",
+  // Local fixture matcher allows member_id when cognito_sub is unset
+  const localKai = matchAuthorisedMember(mappedMembers, {
+    userId: "aster-kai",
   });
-  assert.equal(kai.member_id, "aster-kai");
+  assert.equal(localKai.member_id, "aster-kai");
+});
+
+test("Succession scoping: filterHandoversForOrganisation excludes unmapped external records", () => {
+  const mappedMembers = SEED_MEMBERS.map((m) =>
+    m.member_id === "aster-lina"
+      ? { ...m, cognito_sub: "cognito-sub-lina-001" }
+      : m
+  );
+
+  const externalHandover = {
+    ...SEED_HANDOVERS[4],
+    handover_id: "foreign-org-ho",
+    sender_user_id: "external-user-999",
+    recipient_user_ids: ["external-user-888"],
+    requirement_ids: ["req-spon-negotiation"],
+  };
+  const cognitoOwnedHandover = {
+    ...SEED_HANDOVERS[4],
+    handover_id: "cognito-org-ho",
+    sender_user_id: "cognito-sub-lina-001",
+    recipient_user_ids: ["aster-kai"],
+    requirement_ids: ["req-spon-negotiation"],
+  };
+
+  const filtered = filterHandoversForOrganisation(
+    [externalHandover, cognitoOwnedHandover],
+    mappedMembers
+  );
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].handover_id, "cognito-org-ho");
 });
 
 test("Succession repository: InMemorySuccessionDataSource filters, authorizes, and stays immutable", async () => {

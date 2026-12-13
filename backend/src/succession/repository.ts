@@ -44,17 +44,6 @@ export function matchAuthorisedMember(
   );
   if (bySub) return bySub;
 
-  if (user.email) {
-    const emailLower = user.email.trim().toLowerCase();
-    const byEmail = members.find(
-      (m) =>
-        m.organisation_id === ORGANISATION_ID &&
-        !m.cognito_sub &&
-        m.email.toLowerCase() === emailLower
-    );
-    if (byEmail) return byEmail;
-  }
-
   const byMemberId = members.find(
     (m) =>
       m.organisation_id === ORGANISATION_ID &&
@@ -67,6 +56,56 @@ export function matchAuthorisedMember(
     403,
     "FORBIDDEN",
     "Authenticated user is not mapped to an authorised member of this organisation."
+  );
+}
+
+/**
+ * Strict production Cognito `sub` matcher.
+ * Never trusts unverified email claims; requires explicit `cognito_sub === user.userId`.
+ */
+export function matchProductionCognitoMember(
+  members: SuccessionMember[],
+  user: AuthenticatedUser
+): SuccessionMember {
+  const matched = members.find(
+    (m) =>
+      m.organisation_id === ORGANISATION_ID &&
+      typeof m.cognito_sub === "string" &&
+      m.cognito_sub.length > 0 &&
+      m.cognito_sub === user.userId
+  );
+  if (!matched) {
+    throw new HttpError(
+      403,
+      "FORBIDDEN",
+      "Authenticated Cognito subject is not mapped to an authorised organisation member."
+    );
+  }
+  return matched;
+}
+
+/**
+ * Filters scanned handover records so only records belonging to authorised
+ * organisation members (`member_id` or mapped `cognito_sub`) are evaluated.
+ */
+export function filterHandoversForOrganisation(
+  handovers: HandoverWithRequirements[],
+  members: SuccessionMember[]
+): HandoverWithRequirements[] {
+  const allowedIds = new Set<string>();
+  for (const m of members) {
+    if (m.organisation_id !== ORGANISATION_ID) continue;
+    allowedIds.add(m.member_id);
+    if (typeof m.cognito_sub === "string" && m.cognito_sub.length > 0) {
+      allowedIds.add(m.cognito_sub);
+    }
+  }
+
+  return handovers.filter(
+    (h) =>
+      allowedIds.has(h.sender_user_id) ||
+      (Array.isArray(h.recipient_user_ids) &&
+        h.recipient_user_ids.some((id) => allowedIds.has(id)))
   );
 }
 

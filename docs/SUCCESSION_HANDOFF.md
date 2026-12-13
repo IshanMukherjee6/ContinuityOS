@@ -53,28 +53,27 @@
 - **Action needed from Ishan:** Allow optional `requirement_ids?: string[]` on `Handover` in `backend/src/types/handover.ts`, `validateDraftInput` (`backend/src/lib/validation.ts`), `createHandover.ts`, and `updateHandover.ts` so new handovers persist `requirement_ids` across save/edit/share/acknowledge.
 
 ### 3.2 Production Cognito `sub` Mapping & Organisation Authorisation (Requirement #3)
-- `SuccessionMember` now includes `organisation_id: string` and `cognito_sub: string | null`.
-- All 4 Lambda handlers call `getAuthenticatedUser(event)` (`401` if unauthenticated) followed by `await dataSource.authorizeMember(user)` (`403 FORBIDDEN` if not an authorised member of `aster-robotics-society`):
-  1. **Primary production match:** `member.cognito_sub === user.userId` (`claims.sub`).
-  2. **Initial verified-email fallback:** only when `member.cognito_sub` is `null` and Cognito verified `user.email` matches `member.email`. Once `cognito_sub` is bound, email-only matches with a different `sub` are rejected with `403`.
-  3. Unmapped Cognito users are **never** automatically granted organisation access.
+- `SuccessionMember` includes `organisation_id: string` and `cognito_sub: string | null`.
+- All 4 Lambda handlers call `getAuthenticatedUser(event)` (`401` if unauthenticated) followed by `await dataSource.authorizeMember(user)` (`403 FORBIDDEN` if not mapped):
+  - **Production DynamoDB mode (`matchProductionCognitoMember`):** Strictly requires `member.cognito_sub === user.userId` (`claims.sub`). Does **not** fall back to unverified `email` claims and works identically for Cognito Access Tokens and ID Tokens.
+  - Scanned handovers in `DynamoSuccessionDataSource` are filtered via `filterHandoversForOrganisation` to only records whose `sender_user_id` or `recipient_user_ids` belong to authorised `MEMBER#` records, using `ProjectionExpression` (`handover_id, status, sender_user_id, recipient_user_ids, acknowledged_at, requirement_ids`) so private handover bodies are never fetched.
 
 ### 3.3 Executable Idempotent Seed Instructions & Cognito Binding (Requirements #4 & #5)
 - Seeding is **explicit** (never run silently inside live read/simulation handlers).
 - **Module:** `backend/src/succession/dynamoRepository.ts` (`seedSuccessionData`) and CLI `backend/src/succession/seedCli.ts`.
-- **Idempotency:** Uses DynamoDB `ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"` on `HandoverVault-Succession` (`attribute_not_exists(handover_id)` for sample handovers), plus explicit `UpdateCommand` to bind `cognito_sub` on `MEMBER#*` rows. Running repeatedly skips existing rows cleanly without overwriting user edits.
-- **Command to execute after `sam deploy` and creating Cognito demo users:**
+- **Dynamic stack configuration:** `seedCli.ts` requires `AWS_REGION`, `SUCCESSION_TABLE`, `HANDOVERS_TABLE`, and Cognito `sub` bindings to be explicitly provided from your F05A SAM stack outputs (failing fast if any are missing; no hardcoded table/region defaults).
+- **Idempotency:** Uses DynamoDB `ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"` on `SUCCESSION_TABLE` (`attribute_not_exists(handover_id)` for sample handovers), plus explicit `UpdateCommand` to bind `cognito_sub` on `MEMBER#*` rows.
+- **Command to execute using your actual deployed SAM stack outputs (do NOT run until stack is deployed):**
   ```powershell
-  $env:AWS_REGION="us-east-1"
-  $env:SUCCESSION_TABLE="HandoverVault-Succession"
-  $env:HANDOVERS_TABLE="HandoverVault-Handovers"
+  $env:AWS_REGION="<deployed-sam-region>"
+  $env:SUCCESSION_TABLE="<stack-output-SuccessionTableName>"
+  $env:HANDOVERS_TABLE="<stack-output-HandoversTableName>"
   $env:COGNITO_SUB_LINA="<cognito-sub-for-lina>"
   $env:COGNITO_SUB_KAI="<cognito-sub-for-kai>"
   $env:COGNITO_SUB_NOOR="<cognito-sub-for-noor>"
   $env:SEED_SAMPLE_HANDOVERS="true"
   node dist/succession/seedCli.js
   ```
-  *(Or `npx tsx src/succession/seedCli.ts` locally against AWS.)*
 
 ### 3.4 Live Production Mode Strict Non-Fallback Guarantee (Requirement #6)
 - **Backend:** `DynamoSuccessionDataSource.loadSnapshot()` strictly reads `SUCCESSION_TABLE` and `HANDOVERS_TABLE` and **never** injects fictional fixtures at runtime. If unseeded, `/readiness` returns `configured: false, overall_readiness: null, risk_level: "not_configured"` and `authorizeMember` rejects unmapped callers with `403`.
