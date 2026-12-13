@@ -199,6 +199,18 @@ Required scripts and verification:
 - npm run typecheck
 - npm test, where applicable
 
+### Verified backend dependencies and compiler target (from code inspection)
+
+- **Runtime dependencies imported by `backend/src/`:**
+  - `@aws-sdk/client-bedrock-runtime` (`backend/src/lib/ai.ts`)
+  - `@aws-sdk/client-dynamodb` (`backend/src/lib/dynamo.ts`)
+  - `@aws-sdk/lib-dynamodb` (`backend/src/lib/dynamo.ts`)
+  - `@aws-sdk/client-s3` (`backend/src/lib/s3.ts`)
+  - `@aws-sdk/s3-request-presigner` (`backend/src/lib/s3.ts`)
+- **Dev/type dependencies required:**
+  - `typescript`, `@types/node` (for `crypto` and `process`), `@types/aws-lambda`
+- **Compiler layout:** `backend/tsconfig.json` must compile `rootDir: "src"` to `outDir: "dist"` (CommonJS, Node 20 target) so compiled outputs match `infra/template.yaml` (`CodeUri: ../backend/`, `Handler: dist/handlers/<file>.<export>`).
+
 Verify all existing backend handlers, not only the AI handler. Record the actual command, result, and any remaining failure. If tests use mocks, label them as mocked tests; do not present them as real AWS integration tests.
 
 ---
@@ -231,6 +243,14 @@ Inspect and preserve the existing lifecycle states and current data model. Verif
 - Make share and acknowledgement safe against retries; duplicate requests must not create duplicate activity or change the original acknowledgement timestamp.
 - Use conditional writes or an agreed concurrency strategy so simultaneous edits do not silently overwrite newer data.
 - Return a consistent, non-sensitive error response for unauthorized and invalid requests.
+
+### Verified handler & authorization gaps (from code inspection)
+
+- **Draft-only editing (`backend/src/lib/auth.ts`):** `assertCanEditHandover` currently only rejects `Archived` handovers, allowing `Shared` and `Acknowledged` handovers to be edited. Update it to reject any status other than `Draft` (`409 INVALID_STATE`).
+- **AI Exit Interview authorization (`backend/src/handlers/aiExitInterview.ts`):** Currently calls `assertCanReadHandover` instead of `assertCanEditHandover`, allowing non-editors/recipients or non-Draft handovers to invoke Bedrock.
+- **Single designated successor policy (`backend/src/lib/validation.ts`):** `validateDraftInput` and `validateReadyToShare` currently allow multiple `recipient_user_ids` (and do not block `sender_user_id` when `length > 1`). Enforce at most 1 designated non-sender successor for the MVP unless the team agrees otherwise.
+- **Malformed JSON handling (`updateHandover.ts`, `shareHandover.ts`, `attachments.ts`):** `JSON.parse` `SyntaxError` currently falls through to `500 INTERNAL_ERROR` instead of `400 INVALID_JSON`.
+- **Core handlers verified present and structured:** `createHandover`, `getHandover`, `listHandovers`, `updateHandover`, `shareHandover`, `acknowledgeHandover`, and `archiveHandover` all exist with DynamoDB conditional concurrency (`expectedUpdatedAt` / `existing.updated_at`), activity logging, and idempotent share/acknowledge/archive retry checks (still uncompiled until Task 2 is implemented).
 
 ### Coordination with Soumain
 

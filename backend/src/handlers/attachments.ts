@@ -66,6 +66,9 @@ export async function createAttachmentUploadHandler(
     if (err instanceof HttpError) {
       return jsonResponse(err.statusCode, { error: err.code, message: err.message });
     }
+    if (err instanceof SyntaxError) {
+      return jsonResponse(400, { error: "INVALID_JSON", message: "Malformed JSON body." });
+    }
     return jsonResponse(500, { error: "INTERNAL_ERROR", message: "Failed to create upload URL." });
   }
 }

@@ -62,6 +62,9 @@ async function shareHandoverHandler(event) {
                 details: err.details,
             });
         }
+        if (err instanceof SyntaxError) {
+            return jsonResponse(400, { error: "INVALID_JSON", message: "Malformed JSON body." });
+        }
         return jsonResponse(500, { error: "INTERNAL_ERROR", message: "Failed to share handover." });
     }
 }
