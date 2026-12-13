@@ -7,6 +7,7 @@ import { acknowledgeHandover, fetchHandoverDetail } from "../api/client";
 import { AiSuggestionsPanel } from "../components/AiSuggestionsPanel";
 
 interface HandoverDetailPageProps {
+  unavailableReason?: string;
   handoverId: string;
   currentUserId: string;
   onBack: () => void;
@@ -14,6 +15,7 @@ interface HandoverDetailPageProps {
 
 export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
   handoverId,
+  unavailableReason,
   currentUserId,
   onBack,
 }) => {
@@ -24,6 +26,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
   const [acceptedAi, setAcceptedAi] = useState<AiSummaryOutput | null>(null);
 
   useEffect(() => {
+    if (unavailableReason) return;
     let active = true;
     setLoading(true);
     fetchHandoverDetail(handoverId)
@@ -39,7 +42,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
     return () => {
       active = false;
     };
-  }, [handoverId]);
+  }, [handoverId, unavailableReason]);
 
   const handleAcknowledge = async () => {
     setAcknowledging(true);
@@ -54,6 +57,15 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
     }
   };
 
+  if (unavailableReason) {
+    return (
+      <main className="handover-detail-page">
+        <h1>Handover unavailable</h1>
+        <p>{unavailableReason}</p>
+        <button type="button" onClick={onBack}>Back to Dashboard</button>
+      </main>
+    );
+  }
   if (loading) return <p>Loading handover...</p>;
   if (error) return <p role="alert">{error}</p>;
   if (!detail) return <p>Handover not found.</p>;

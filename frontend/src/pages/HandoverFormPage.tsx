@@ -3,6 +3,7 @@ import type { Handover } from "../../../backend/src/types/handover";
 import { saveHandoverDraft, shareHandover } from "../api/client";
 
 interface HandoverFormPageProps {
+  unavailableReason?: string;
   initialHandover?: Handover | null;
   onSaved: (handover: Handover) => void;
   onCancel: () => void;
@@ -10,6 +11,7 @@ interface HandoverFormPageProps {
 
 export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
   initialHandover,
+  unavailableReason,
   onSaved,
   onCancel,
 }) => {
@@ -49,6 +51,7 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
 
   const handleSaveDraft = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (unavailableReason) return;
     setSaving(true);
     setError(null);
     try {
@@ -65,6 +68,7 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
   };
 
   const handleShare = async () => {
+    if (unavailableReason) return;
     setSaving(true);
     setError(null);
     try {
@@ -88,6 +92,7 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
   return (
     <main className="handover-form-page">
       <h1>{initialHandover ? "Edit Handover" : "Create Handover"}</h1>
+      {unavailableReason && <p className="notice" role="status">Preview only. Changes cannot be saved or shared. {unavailableReason}</p>}
       <p>Do not store passwords, API keys, or access tokens in handover content.</p>
 
       <form onSubmit={handleSaveDraft}>
@@ -128,10 +133,10 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
         {error && <p role="alert">{error}</p>}
 
         <div>
-          <button type="submit" disabled={saving}>
+          <button type="submit" disabled={saving || !!unavailableReason}>
             Save Draft
           </button>
-          <button type="button" disabled={saving} onClick={handleShare}>
+          <button type="button" disabled={saving || !!unavailableReason} onClick={handleShare}>
             Share Handover
           </button>
           <button type="button" onClick={onCancel}>
