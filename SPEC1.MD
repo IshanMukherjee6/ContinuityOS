@@ -218,6 +218,12 @@ Required scripts and verification:
 
 Verify all existing backend handlers, not only the AI handler. Record the actual command, result, and any remaining failure. If tests use mocks, label them as mocked tests; do not present them as real AWS integration tests.
 
+### Remaining build, dependency & CI verification items
+
+- **npm security warning:** Investigate and resolve the moderate vulnerability reported during `backend/` dependency installation (`npm audit`).
+- **`esbuild` install script:** Resolve or document the `esbuild` install-script approval prompt from `npm install` (verify whether `esbuild` is needed alongside `tsc`, and confirm the script status rather than leaving it unverified).
+- **GitHub Actions:** No `.github/workflows/` files or workflow runs are currently present, so there is no automated GitHub build verification yet; coordinate CI workflow addition or explicitly report its absence in the final handoff.
+
 ---
 
 ## 7. Task 3 — Complete the core handover lifecycle
@@ -305,7 +311,10 @@ Publish the exact upload-initiation, upload-verification/commit, and download AP
 ### Verified attachment status & infra coordination (updated)
 
 - `backend/src/handlers/attachments.ts` implements `createAttachmentUploadHandler` (writes `PendingUpload`), `verifyAttachmentUploadHandler` (verifies object existence, `contentLength`, and `contentType` via `headAttachmentObject` before transitioning to `Committed`), and `getAttachmentDownloadHandler` (rejects uncommitted attachments with `409 ATTACHMENT_NOT_COMMITTED`).
-- **Remaining infrastructure coordination with Karan (`infra/template.yaml` & `frontend/src/api/client.ts`):** `infra/template.yaml` `AttachmentsBucket` still needs `CorsConfiguration` for browser `PUT` uploads, and needs a `VerifyAttachmentUploadFunction` + HTTP API route wired to `dist/handlers/attachments.verifyAttachmentUploadHandler` with `S3ReadPolicy` on `AttachmentsBucket`, `DynamoDBReadPolicy` on `HandoversTable`, and `DynamoDBCrudPolicy` on `AttachmentsTable` and `ActivityTable` (documented in `docs/API_CONTRACT.md`).
+- **Remaining infrastructure & frontend coordination with Karan (all 3 still missing):**
+  - **S3 CORS on `AttachmentsBucket`:** `infra/template.yaml` configures API Gateway CORS, which does **not** cover direct browser `PUT` uploads to S3; Karan must add `CorsConfiguration` to `AttachmentsBucket`.
+  - **Attachment verification route in `infra/template.yaml`:** `verifyAttachmentUploadHandler` exists in the backend, but no corresponding Lambda resource (`VerifyAttachmentUploadFunction`) or HTTP API route exists in `infra/template.yaml` yet (requires `S3ReadPolicy` on `AttachmentsBucket`, `DynamoDBReadPolicy` on `HandoversTable`, and `DynamoDBCrudPolicy` on `AttachmentsTable` and `ActivityTable`).
+  - **Frontend verification call in `frontend/src/api/client.ts`:** `client.ts` includes the AI interview method, but has **no** attachment verification method yet; Karan must add it to `frontend/src/api/client.ts` per `docs/API_CONTRACT.md`.
 
 ---
 
@@ -360,7 +369,8 @@ A useful follow-up should target missing details such as process steps, ownershi
 - Keep the model ID configurable through an environment/configuration value.
 - The existing configured candidate is anthropic.claude-3-haiku-20240307-v1:0. This is a candidate, not proof that model access is enabled in the target AWS account or region.
 - Verify model access, region, request/response format, latency, token limits, quota, and cost before claiming a real integration.
-- Use least-privilege Bedrock invocation permissions. Karan owns the SAM template and must apply infrastructure changes after receiving the requirements.
+- **Unverified live AWS request:** Backend code invokes Bedrock, but an actual successful AWS Bedrock request has not yet been demonstrated; treat live integration as pending until verified against the target AWS account.
+- Use least-privilege Bedrock invocation permissions. `infra/template.yaml` currently grants `bedrock:InvokeModel` with `Resource: "*"`; coordinate with Karan to narrow `Resource` to the required foundation-model ARN where practical. Karan owns the SAM template and must apply infrastructure changes after receiving the requirements.
 - Do not invent successful Bedrock invocation results.
 - Do not silently substitute a mock response in production.
 
