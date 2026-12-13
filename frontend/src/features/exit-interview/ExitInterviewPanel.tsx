@@ -16,22 +16,22 @@ export interface ExitInterviewKnowledgeItem {
   title: string;
   requirement_id: string | null;
   content: string;
-  source_answer_index: number;
+  source_turn_index: number;
   confidence?: number;
 }
 
 export interface ExitInterviewMissingRequirement {
   requirement_id: string;
   reason: string;
-  suggested_question: string | null;
+  suggested_follow_up: string | null;
 }
 
 export interface ExitInterviewResponse {
   status: "continue" | "ready_for_review";
-  next_question: string | null;
+  nextQuestion: string | null;
   summary: string;
-  knowledge_items: ExitInterviewKnowledgeItem[];
-  missing_requirements: ExitInterviewMissingRequirement[];
+  knowledgeItems: ExitInterviewKnowledgeItem[];
+  missingRequirements: ExitInterviewMissingRequirement[];
   warnings: string[];
 }
 
@@ -39,8 +39,8 @@ export interface ExitInterviewRequest {
   category: string;
   requirements: ExitInterviewRequirement[];
   history: ExitInterviewTurn[];
-  current_answer: string;
-  finish_requested?: boolean;
+  currentAnswer: string;
+  finishRequested?: boolean;
 }
 
 export interface ExitInterviewPanelProps {
@@ -98,8 +98,8 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
         category,
         requirements,
         history,
-        current_answer: trimmed || "Finish interview.",
-        finish_requested: finishRequested,
+        currentAnswer: trimmed || "Finish interview.",
+        finishRequested,
       });
 
       const nextHistory = trimmed
@@ -110,12 +110,12 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
       setAnswer("");
       setResponse(result);
 
-      if (result.next_question) {
-        setCurrentQuestion(result.next_question);
+      if (result.nextQuestion) {
+        setCurrentQuestion(result.nextQuestion);
       }
 
       setSuggestions(
-        result.knowledge_items.map((item, idx) => ({
+        result.knowledgeItems.map((item, idx) => ({
           ...item,
           id: `${idx}-${item.title}`,
           reviewStatus: "pending",
@@ -212,11 +212,11 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
             </div>
           )}
 
-          {response.missing_requirements.length > 0 && (
+          {response.missingRequirements.length > 0 && (
             <div>
               <h3>Missing Requirements</h3>
               <ul>
-                {response.missing_requirements.map((req) => (
+                {response.missingRequirements.map((req) => (
                   <li key={req.requirement_id}>
                     <strong>{req.requirement_id}:</strong> {req.reason}
                   </li>

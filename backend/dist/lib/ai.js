@@ -58,7 +58,13 @@ async function invokeSummaryModel(prompt) {
         if (!text) {
             throw new auth_1.HttpError(502, "AI_EMPTY_RESPONSE", "AI provider returned an empty response.");
         }
-        return JSON.parse(text);
+        const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+        try {
+            return JSON.parse(cleaned);
+        }
+        catch {
+            throw new auth_1.HttpError(502, "AI_INVALID_OUTPUT", "AI provider returned invalid JSON.");
+        }
     }
     catch (err) {
         if (err instanceof auth_1.HttpError) {

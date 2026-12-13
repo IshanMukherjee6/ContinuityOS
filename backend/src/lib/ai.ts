@@ -65,7 +65,12 @@ export async function invokeSummaryModel(prompt: string): Promise<unknown> {
     if (!text) {
       throw new HttpError(502, "AI_EMPTY_RESPONSE", "AI provider returned an empty response.");
     }
-    return JSON.parse(text);
+    const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    try {
+      return JSON.parse(cleaned);
+    } catch {
+      throw new HttpError(502, "AI_INVALID_OUTPUT", "AI provider returned invalid JSON.");
+    }
   } catch (err: unknown) {
     if (err instanceof HttpError) {
       throw err;
