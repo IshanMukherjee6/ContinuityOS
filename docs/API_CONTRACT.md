@@ -108,7 +108,7 @@ PUT and require Committed status. Retry verification on transient conflicts. For
 expired URL or incorrect file, request a new upload. A committed retry returns the
 same version. Only authorised readers can obtain a download URL. Do not log signed URLs.
 
-F07 must enable bucket versioning. HeadObject must return size, type and a
+The SAM template enables bucket versioning. HeadObject must return size, type and a
 non-null VersionId. Committed records include `s3_version_id`. Downloads sign that
 exact version even after later PUTs. Retain referenced versions. Older unversioned
 records need re-upload or controlled migration. Keep private encryption, public
@@ -132,4 +132,6 @@ model-specific permissions. Retain F05A core permissions unless narrowed below.
 Scope S3 actions to the bucket's `handovers/*` keys. Verification uses a DynamoDB
 transaction for a draft-owner condition, pending-only update and single activity.
 Keep ACTIVITY_TABLE for core mutations and detail, ATTACHMENTS_TABLE for detail.
-Keep the SAM CodeUri at ../backend/ with precompiled dist/handlers exports.
+Run `node infra/stage.mjs` from the repository root before SAM build. The template's
+`CodeUri` points to `.cache/lambda/` relative to `infra/`. See the
+[deployment runbook](F08_DEPLOYMENT.md) for package verification.

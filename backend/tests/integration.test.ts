@@ -70,7 +70,10 @@ beforeEach(() => {
         return { Items: [] };
       }
       case "GetCommand":
-        return { Item: structuredClone(input.TableName === "handovers" ? row : attachment) };
+        if (input.TableName === "handovers") return { Item: structuredClone(row) };
+        if (input.Key.handover_id !== attachment?.handover_id ||
+            input.Key.attachment_id !== attachment?.attachment_id) return {};
+        return { Item: structuredClone(attachment) };
       case "PutCommand":
         if (input.TableName === "handovers") row = structuredClone(input.Item);
         else if (input.TableName === "attachments") attachment = structuredClone(input.Item);
@@ -198,7 +201,8 @@ test("baseline invariant and unresolved mandatory references surface", () => {
 
 test("verification rejects missing metadata, mismatches, pending downloads and non-owners", async () => {
   await call(create, 201, draft);
-  attachment = { status: "PendingUpload", size_bytes: 5, content_type: "text/plain", s3_object_key: "file" };
+  attachment = { handover_id: row.handover_id, attachment_id: "file", status: "PendingUpload",
+    size_bytes: 5, content_type: "text/plain", s3_object_key: "file" };
   await call(verify, 403, {}, "other");
   await call(download, 409);
   for (head of [{}, { ContentLength: 5, ContentType: "text/plain" }, { VersionId: "1", ContentLength: 5 },
@@ -336,4 +340,68 @@ test("archiving a never-shared draft does not grant reader access", async () => 
   await call(archive);
   await call(detail, 403, {}, "recipient");
   await call(ack, 409, {}, "recipient");
+});
+
+// Adapted from Ishan Mukherjee's 2ba1c7e using the integrated membership and versioned storage fixtures.
+test("invalid identities and wrong roles cannot mutate a handover", async () => {
+  await call(create, 201, draft);
+  const before = structuredClone(row);
+  for (const handler of [create, detail, patch, share, ack, archive, upload, verify, download, interview]) {
+    await call(handler, 401, {}, "");
+  }
+  await call(detail, 403, {}, "other");
+  await call(patch, 403, { title: "Edit" }, "recipient");
+  await call(share, 403, { recipient_user_ids: ["other"] }, "recipient");
+  await call(archive, 403, {}, "recipient");
+  assert.deepEqual(row, before);
+  assert.deepEqual(actions, ["created"]);
+  assert.equal(modelCalls, 0);
+  await call(share, 200, { recipient_user_ids: ["recipient"] });
+  await call(ack, 403);
+  await call(patch, 409, { title: "Late edit" });
+  assert.equal(row.status, "Shared");
+  assert.deepEqual(actions, ["created", "shared"]);
+});
+
+test("invalid uploads create no record and a foreign attachment cannot be downloaded", async () => {
+  await call(create, 201, draft);
+  const file = { file_name: "budget.pdf", content_type: "application/pdf", size_bytes: 512 };
+  await call(upload, 400, {});
+  await call(upload, 400, { ...file, content_type: "application/octet-stream" });
+  await call(upload, 403, file, "other");
+  assert.equal(attachment, undefined);
+  attachment = { ...file, handover_id: "another", attachment_id: "file", status: "Committed", s3_version_id: "v1" };
+  await call(download, 404);
+  assert.deepEqual(actions, ["created"]);
+});
+
+test("mocked interview returns structured suggestions and handles malformed output and outages without saving", async () => {
+  await call(create, 201, draft);
+  const before = structuredClone(row);
+  process.env.BEDROCK_MODEL_ID = "mock";
+  const input = {
+    category: "Sponsorship", requirements: [{ requirement_id: req, label: "Terms" }],
+    history: [], currentAnswer: "Confirm terms in writing.", finishRequested: false,
+  };
+  const suggestion = {
+    status: "continue", nextQuestion: "Who signs off?", summary: input.currentAnswer,
+    knowledgeItems: [{ title: "Terms", requirement_id: req, content: input.currentAnswer, source_turn_index: 0 }],
+    missingRequirements: [], warnings: [],
+  };
+  let text = JSON.stringify(suggestion);
+  BedrockRuntimeClient.prototype.send = (async () => {
+    modelCalls++;
+    if (!text) throw Error("Offline");
+    return { body: new TextEncoder().encode(JSON.stringify({ content: [{ text }] })) };
+  }) as any;
+  await call(interview, 400, { ...input, currentAnswer: " " });
+  assert.equal(modelCalls, 0);
+  assert.deepEqual(await call(interview, 200, input), suggestion);
+  text = "invalid JSON";
+  assert.equal((await call(interview, 502, input)).error, "AI_INVALID_OUTPUT");
+  text = "";
+  assert.equal((await call(interview, 503, input)).error, "AI_UNAVAILABLE");
+  assert.equal(modelCalls, 3);
+  assert.deepEqual(row, before);
+  assert.deepEqual(actions, ["created"]);
 });

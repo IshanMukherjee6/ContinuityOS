@@ -3,7 +3,8 @@
 **Project:** ContinuityOS (AWS CodeQuest 2026 — Track 7: Handover Vault)
 **Branch:** `s` (`origin/s`)
 **Previous Checkpoint:** `17ad88033f35133dabfdac6151c6032dafea4f53`
-**Status:** Feature development complete; ready for `integration/release` merge.
+**Status** — Integrated into `integration/release`. This handoff records Soumain's branch work.
+Use the [release runbook](F08_DEPLOYMENT.md) for current deployment and seed instructions.
 
 ---
 
@@ -61,7 +62,7 @@
 ### 3.3 Executable Idempotent Seed Instructions & Cognito Binding (Requirements #4 & #5)
 - Seeding is **explicit** (never run silently inside live read/simulation handlers).
 - **Module:** `backend/src/succession/dynamoRepository.ts` (`seedSuccessionData`) and CLI `backend/src/succession/seedCli.ts`.
-- **Dynamic stack configuration:** `seedCli.ts` requires `AWS_REGION`, `SUCCESSION_TABLE`, `HANDOVERS_TABLE`, and Cognito `sub` bindings to be explicitly provided from your F05A SAM stack outputs (failing fast if any are missing; no hardcoded table/region defaults).
+- Obtain `AWS_REGION`, `SUCCESSION_TABLE` and `HANDOVERS_TABLE` from the integrated SAM stack outputs. Retrieve each actual Cognito `sub` after creating the approved demo accounts.
 - Bind all three unique Cognito UUIDs in one conditional transaction. An existing different binding blocks the operation. Other rows use conditional inserts. Only --with-handovers or SEED_SAMPLE_HANDOVERS=true requests sample handovers.
 - **Command to execute using your actual deployed SAM stack outputs (do NOT run until stack is deployed):**
   ```powershell
@@ -72,7 +73,7 @@
   $env:COGNITO_SUB_KAI="<cognito-sub-for-kai>"
   $env:COGNITO_SUB_NOOR="<cognito-sub-for-noor>"
   $env:SEED_SAMPLE_HANDOVERS="true"
-  node dist/succession/seedCli.js
+  node backend/dist/succession/seedCli.js
   ```
 
 ### 3.4 Live Production Mode Strict Non-Fallback Guarantee (Requirement #6)
