@@ -106,9 +106,11 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
           </p>
         </div>
         <div className="kd-header-actions">
-          <span className="kd-mode-pill">
-            {modeLabel ?? (liveMode ? "Live" : "Local demo")}
-          </span>
+          {liveMode && (
+            <span className="kd-mode-pill">
+              {modeLabel ?? "Live"}
+            </span>
+          )}
           <button type="button" className="secondary kd-btn-sm" onClick={() => retry(n => n + 1)}>
             Refresh data
           </button>

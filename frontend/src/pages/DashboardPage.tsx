@@ -179,7 +179,7 @@ function IntelligenceSummary({
   pendingTransfers: number;
   onSelectHandover: (handoverId: string) => void;
 }) {
-  const { intelligence, demo } = useWorkspace();
+  const { intelligence } = useWorkspace();
   const [report, setReport] = useState<ReadinessReport>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -203,7 +203,6 @@ function IntelligenceSummary({
           <div className="intelligence-hero-title">
             <Icon name="chart" />
             <h2>Succession readiness</h2>
-            {demo && <span className="meta-chip">Fictional demo</span>}
           </div>
           <p className="intelligence-hero-sub">
             {report?.configured

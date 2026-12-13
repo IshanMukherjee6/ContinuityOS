@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useWorkspace } from "../api/workspace";
-import { Avatar, Brand, DemoBanner, Icon } from "./Elements";
+import { Avatar, Brand, Icon } from "./Elements";
 
 interface ShellProps {
   children: ReactNode;
@@ -56,7 +56,6 @@ export function AppShell({ children, onSelect, onReset }: ShellProps) {
     <div className="workspace">
       <header className="topbar">
         <div className="org"><Icon name="team" />{demo?.organisation ?? "Handover Vault"}</div>
-        {demo && <DemoBanner />}
         {identity && demo ? (
           <label className="profile">
             <Avatar name={identity.name} />

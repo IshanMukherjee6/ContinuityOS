@@ -108,12 +108,13 @@
   font-size: .92rem;
   letter-spacing: -.01em;
   color: var(--navy);
-  padding: 7px 14px;
+  padding: 8px 16px;
   border-radius: 999px;
-  background: var(--surface-raised);
-  box-shadow: var(--neu-raised-sm);
+  border: 1px solid var(--border);
+  background: linear-gradient(135deg, #fff5ef 0%, #fbdcc9 100%);
+  box-shadow: var(--neu-peach-sm);
 }
-.org svg { color: var(--accent); }
+.org svg { color: var(--peach-text); }
 .demo-banner {
   font-weight: 650;
   font-size: .76rem;
@@ -127,14 +128,14 @@
 .topbar .demo-banner { margin-left: auto; margin-right: 12px; }
 .profile {
   position: relative;
-  padding: 5px 12px 5px 6px;
+  padding: 5px 14px 5px 7px;
   border-radius: 999px;
   line-height: 1.35;
-  background: var(--surface-raised);
+  background: linear-gradient(135deg, #fff5ef 0%, #fbdcc9 100%);
   border: 1px solid var(--border);
-  box-shadow: var(--neu-raised-sm);
+  box-shadow: var(--neu-peach-sm);
 }
-.profile:hover { background: var(--powder-blue-raised); color: var(--accent); }
+.profile:hover { background: linear-gradient(135deg, #fff7f2 0%, #f8cfba 100%); color: var(--peach-text); }
 .profile small { display: block; margin-top: 1px; }
 .profile select { position: absolute; inset: 0; opacity: 0; height: 100%; }
 .profile.live-profile { overflow-wrap: anywhere; max-width: 52%; color: var(--navy); padding: 6px 12px; }
