@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#475569"/></marker><style>
+.title{font: bold 30px Arial;fill:#0f172a}.sub{font:16px Arial;fill:#64748b}.head{font:bold 19px Arial;fill:#0f172a}.body{font:14px Arial;fill:#334155}.line{stroke:#475569;stroke-width:2.5;fill:none;marker-end:url(#arrow)}
+</style></defs>
+<rect width="1400" height="900" fill="#ffffff"/>
+<text x="700" y="55" text-anchor="middle" class="title">ContinuityOS — AWS Reference Architecture</text>
+<text x="700" y="86" text-anchor="middle" class="sub">Intended architecture • verify each integration in the deployed environment</text>
+<g stroke-width="2">
+<rect x="520" y="125" width="360" height="88" rx="16" fill="#eff6ff" stroke="#2563eb"/><text x="700" y="161" text-anchor="middle" class="head">User / Browser</text><text x="700" y="190" text-anchor="middle" class="body">Outgoing leader • Successor • Team member</text>
+<rect x="520" y="270" width="360" height="88" rx="16" fill="#eff6ff" stroke="#2563eb"/><text x="700" y="306" text-anchor="middle" class="head">Web Frontend</text><text x="700" y="335" text-anchor="middle" class="body">React + TypeScript • AWS Amplify Hosting*</text>
+<rect x="70" y="270" width="300" height="88" rx="16" fill="#f5f3ff" stroke="#7c3aed"/><text x="220" y="306" text-anchor="middle" class="head">Amazon Cognito</text><text x="220" y="335" text-anchor="middle" class="body">Sign-in • JWT access tokens</text>
+<rect x="520" y="420" width="360" height="88" rx="16" fill="#ecfeff" stroke="#0891b2"/><text x="700" y="456" text-anchor="middle" class="head">Amazon API Gateway</text><text x="700" y="485" text-anchor="middle" class="body">HTTP API • JWT Authorizer</text>
+<rect x="520" y="570" width="360" height="100" rx="16" fill="#fff7ed" stroke="#ea580c"/><text x="700" y="610" text-anchor="middle" class="head">AWS Lambda</text><text x="700" y="640" text-anchor="middle" class="body">Validation • authorisation • business logic</text>
+<rect x="55" y="735" width="350" height="105" rx="16" fill="#f0fdf4" stroke="#16a34a"/><text x="230" y="778" text-anchor="middle" class="head">Amazon DynamoDB</text><text x="230" y="808" text-anchor="middle" class="body">Handovers • knowledge • activity records</text>
+<rect x="525" y="735" width="350" height="105" rx="16" fill="#f0fdf4" stroke="#16a34a"/><text x="700" y="778" text-anchor="middle" class="head">Amazon S3 (Private)</text><text x="700" y="808" text-anchor="middle" class="body">Attachments • presigned URL access</text>
+<rect x="995" y="735" width="350" height="105" rx="16" fill="#fdf2f8" stroke="#db2777"/><text x="1170" y="778" text-anchor="middle" class="head">Amazon Bedrock (Optional)</text><text x="1170" y="808" text-anchor="middle" class="body">Exit interview • summary suggestions</text>
+</g>
+<path d="M700 213 V270" class="line"/><path d="M520 314 H370" class="line"/><path d="M220 358 V390 H480 V314 H520" class="line"/><path d="M700 358 V420" class="line"/><path d="M700 508 V570" class="line"/><path d="M570 670 L230 735" class="line"/><path d="M700 670 V735" class="line"/><path d="M830 670 L1170 735" class="line"/>
+<text x="445" y="298" text-anchor="middle" class="body">JWT authentication</text><text x="720" y="395" class="body">Authenticated API requests</text>
+<text x="700" y="875" text-anchor="middle" class="sub">* Amplify hosts the fictional browser-local demo. Production services are pending deployment. AI suggestions require human approval.</text>
+</svg>

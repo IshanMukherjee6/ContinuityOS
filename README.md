@@ -6,7 +6,11 @@ AWS CodeQuest 2026 · Track 7 — Handover Vault
 
 When a student leader graduates, their successor may inherit a folder of documents without knowing which promises were made, who approves a budget, or which deadline comes next. ContinuityOS links operational knowledge to a named successor and records when that person acknowledges it.
 
-**Release status** — The application has passed local automated tests and offline AWS SAM packaging. Live AWS deployment and end-to-end cloud verification are pending. A public demo URL is not yet available.
+[Open the public demonstration](https://continuityos.amplify.app) · [Demo source on demo/public-preview](https://github.com/IshanMukherjee6/ContinuityOS/tree/demo/public-preview)
+
+**AWS Amplify Hosting serves the public demo.** Choose a fictional identity on the sign-in screen. Changes stay in this browser. Use fictional information only. The hosted build may differ visually from this integration branch.
+
+**Production status** — The application passed local tests and offline SAM packaging for 16 Lambda functions. Deployment and live verification of Cognito, API Gateway, Lambda, DynamoDB, S3 and Bedrock are pending. The demo does not perform live file transfers or AI inference.
 
 ## Three signature features
 
@@ -28,21 +32,11 @@ Open [the local application](http://127.0.0.1:5174/). Sign in as **Lina Sen** an
 
 After stopping Vite, remove the session override with `Remove-Item Env:VITE_USE_MOCKS`. Production builds exclude the demo adapter. The demo does not verify Cognito, S3 or Bedrock.
 
-## Architecture
+## Intended AWS production architecture
 
 The React and TypeScript frontend uses Vite and AWS Amplify Auth. AWS SAM defines 16 Node.js 22 Lambda functions, four on-demand DynamoDB tables and private, versioned attachment storage.
 
-```mermaid
-flowchart LR
-    Web["React app · Amplify Hosting"] -->|SRP sign-in| Auth["Amazon Cognito"]
-    Web -->|Access token| API["API Gateway HTTP API"]
-    API -->|JWT authorizer| Auth
-    API --> Functions["Lambda · TypeScript"]
-    Functions -->|Membership, handovers, activity and metadata| DB["DynamoDB"]
-    Functions -->|Verify object and pin version| Files["Private S3 bucket"]
-    Web -->|Presigned PUT and GET| Files
-    Functions -.->|Optional interview and summary| AI["Amazon Bedrock"]
-```
+![ContinuityOS production architecture by Ishan Mukherjee](./aws-architecture.svg)
 
 The API checks organisation membership and handover permissions. The browser sends the Cognito token only to the API. Attachment uploads remain pending until the backend checks object metadata and records the verified version.
 
@@ -66,6 +60,17 @@ Start with the [deployment runbook](docs/F08_DEPLOYMENT.md). Run `node infra/sta
 
 Establish an approved HTTPS hosting origin first. After deploying the stack, map its API and Cognito outputs to the public settings in [frontend/.env.example](frontend/.env.example), set `VITE_USE_MOCKS=false`, rebuild, and publish to the same Amplify branch. Bedrock stays disabled unless a compatible model is approved.
 
+## Security principles
+
+- Enforce record-level authorization in backend handlers.
+- Keep handover documents in private object storage.
+- Use short-lived presigned URLs for authorized file access.
+- Validate uploaded file type and size and treat uploaded content as untrusted.
+- Treat AI output as untrusted suggestions and require human review before it becomes authoritative.
+- Use fictional demonstration data.
+- Never commit AWS access keys, session tokens, passwords, API keys or secret-bearing environment files.
+- If a credential is exposed, revoke or rotate it. Deleting the file alone is insufficient.
+
 ## Project references
 
 - [Interview and attachment API contract](docs/API_CONTRACT.md)
@@ -73,4 +78,4 @@ Establish an approved HTTPS hosting origin first. After deploying the stack, map
 - [Original Handover Vault design brief](SPEC.md)
 - [SAM resource definitions](infra/template.yaml)
 
-The architecture builds on Ishan Mukherjee's original Handover Vault diagram. The integrated backend test suite also adapts his authorization, attachment and AI interview cases from `2ba1c7e`.
+The architecture adapts Ishan Mukherjee's original Handover Vault diagram. The integrated backend test suite also adapts his authorization, attachment and AI interview cases from `2ba1c7e`.
