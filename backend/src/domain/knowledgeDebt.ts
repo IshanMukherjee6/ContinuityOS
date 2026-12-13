@@ -79,7 +79,7 @@ export function resolveRequirementViews(params: {
 
     let bestStatus: RequirementLifecycleStatus = "Missing";
     let acknowledged = false;
-    let resolvedHandoverId: string | null = req.handover_id;
+    let resolvedHandoverId: string | null = null;
 
     for (const candidate of candidates) {
       const ack = isHandoverAcknowledged(candidate);

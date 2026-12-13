@@ -1,8 +1,10 @@
+import { organisationUser } from "../lib/organisation";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
-import { assertCanEditHandover, getAuthenticatedUser, HttpError } from "../lib/auth";
+import { assertCanEditHandover, HttpError } from "../lib/auth";
 import { getHandoverById } from "../lib/dynamo";
 import {
   buildInterviewPrompt,
+  configuredModel,
   invokeSummaryModel,
   parseAndValidateInterviewOutput,
   validateInterviewRequest,
@@ -20,27 +22,29 @@ export async function aiExitInterviewHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    const user = getAuthenticatedUser(event);
+    const user = await organisationUser(event);
     const handoverId = event.pathParameters?.handoverId;
     if (!handoverId) {
       throw new HttpError(400, "MISSING_ID", "handoverId path parameter is required.");
     }
 
-    const handover = await getHandoverById(handoverId);
+    const handover = await getHandoverById(handoverId, user.organisationId);
     if (!handover) {
       throw new HttpError(404, "NOT_FOUND", "Handover not found.");
     }
 
     assertCanEditHandover(user.userId, handover);
 
+    configuredModel();
     const parsedBody = event.body ? JSON.parse(event.body) : {};
     const input = validateInterviewRequest(parsedBody);
 
+    await user.validateRequirements(input.requirements.map(r => r.requirement_id));
     const prompt = buildInterviewPrompt(handover, input);
     const rawOutput = await invokeSummaryModel(prompt);
 
     const allowedReqIds = new Set(input.requirements.map((r) => r.requirement_id));
-    const validated = parseAndValidateInterviewOutput(rawOutput, allowedReqIds);
+    const validated = parseAndValidateInterviewOutput(rawOutput, allowedReqIds, input.history.length);
 
     return jsonResponse(200, validated);
   } catch (err: unknown) {

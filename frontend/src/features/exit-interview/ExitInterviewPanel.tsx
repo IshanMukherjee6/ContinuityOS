@@ -80,6 +80,7 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [aiUnavailable, setAiUnavailable] = useState<boolean>(false);
   const [response, setResponse] = useState<ExitInterviewResponse | null>(null);
+  const [approveSummary, setApproveSummary] = useState(false);
   const [suggestions, setSuggestions] = useState<EditableSuggestion[]>([]);
 
   const handleTurn = async (finishRequested: boolean) => {
@@ -97,7 +98,7 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
       const result = await onSubmitTurn(handoverId, {
         category,
         requirements,
-        history,
+        history: history.slice(-10),
         currentAnswer: trimmed || "Finish interview.",
         finishRequested,
       });
@@ -108,6 +109,7 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
 
       setHistory(nextHistory);
       setAnswer("");
+      setApproveSummary(false);
       setResponse(result);
 
       if (result.nextQuestion) {
@@ -149,7 +151,7 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
     const approved = suggestions
       .filter((s) => s.reviewStatus === "accepted")
       .map(({ id: _id, reviewStatus: _status, ...item }) => item);
-    onApproveKnowledge(approved, response?.summary ?? "");
+    onApproveKnowledge(approved, approveSummary ? response?.summary ?? "" : "");
   };
 
   return (
@@ -183,6 +185,7 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
             aria-label="Your answer"
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
+            maxLength={4000}
             rows={4}
             disabled={loading}
             placeholder="Describe processes, dependencies, contacts, or recovery steps..."
@@ -209,6 +212,8 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
             <div>
               <h3>Suggested Summary (Draft)</h3>
               <p>{response.summary}</p>
+              <label><input type="checkbox" checked={approveSummary}
+                onChange={event => setApproveSummary(event.target.checked)} />Approve summary</label>
             </div>
           )}
 
@@ -225,7 +230,7 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
             </div>
           )}
 
-          {suggestions.length > 0 && (
+          {(suggestions.length > 0 || approveSummary) && (
             <div>
               <h3>Suggested Knowledge Items (Review Required)</h3>
               {suggestions.map((item) => (
@@ -253,7 +258,8 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
                   </div>
                 </div>
               ))}
-              <button type="button" onClick={handleApproveAllAccepted}>
+              <button type="button" onClick={handleApproveAllAccepted}
+                disabled={loading || (!approveSummary && !suggestions.some(s => s.reviewStatus === "accepted"))}>
                 Save Approved Suggestions to Draft
               </button>
             </div>

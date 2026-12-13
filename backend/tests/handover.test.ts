@@ -38,7 +38,7 @@ function makeEvent(sub?: string): APIGatewayProxyEventV2 {
         ? {
             authorizer: {
               jwt: {
-                claims: { sub, email: "user@example.com" },
+                claims: { sub, token_use: "access", email: "user@example.com" },
                 scopes: [],
               },
             },
@@ -52,18 +52,12 @@ function makeEvent(sub?: string): APIGatewayProxyEventV2 {
 function makeHandover(overrides: Partial<Handover> = {}): Handover {
   return {
     handover_id: "h-1",
-    workspace_id: "ws-1",
+    description: "", context: "", shared_at: null, acknowledged_at: null,
     sender_user_id: "sender-1",
     recipient_user_ids: ["recipient-1"],
     title: "Treasurer Handover",
-    role_name: "Treasurer",
     status: "Draft",
-    summary_text: "Summary",
-    completed_work_notes: "",
-    pending_tasks: [],
-    blockers: [],
-    key_decisions: [],
-    important_links: [],
+    completed_work: [], pending_tasks: [], blockers: [], decisions: [], references: [],
     created_at: "2026-12-13T00:00:00Z",
     updated_at: "2026-12-13T00:00:00Z",
     ...overrides,

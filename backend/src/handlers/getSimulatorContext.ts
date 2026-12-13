@@ -21,12 +21,13 @@ export async function executeGetSimulatorContext(
   user: AuthenticatedUser
 ): Promise<SimulatorContextResponse> {
   await dataSource.authorizeMember(user);
-  const snapshot = await dataSource.loadSnapshot();
+  const snapshot = await dataSource.loadSnapshot(undefined, false);
   return {
     organisation_id: snapshot.organisationId,
     organisation_name: snapshot.organisationName,
     departments: snapshot.departments,
-    members: snapshot.members,
+    members: snapshot.members.map(({ member_id, name, role_title, designation, department_id }) =>
+      ({ member_id, name, role_title, designation, department_id })),
     processes: snapshot.processes,
   };
 }

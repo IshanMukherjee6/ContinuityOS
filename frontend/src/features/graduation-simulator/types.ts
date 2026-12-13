@@ -12,13 +12,13 @@ export interface SimulatorDepartment {
 
 export interface SimulatorMember {
   member_id: string;
-  organisation_id: string;
+  organisation_id?: string;
   name: string;
-  email: string;
+  email?: string;
   role_title: string;
   designation: "outgoing" | "incoming" | "coordinator";
   department_id: string;
-  cognito_sub: string | null;
+  cognito_sub?: string | null;
 }
 
 export interface OperationalProcess {

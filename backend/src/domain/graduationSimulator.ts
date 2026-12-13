@@ -117,7 +117,15 @@ export function runGraduationSimulation(
 
     for (const reqId of proc.required_requirement_ids) {
       const req = reqViewMap.get(reqId);
-      if (!req) continue;
+      if (!req) {
+        hasPreDepartureMissingMandatory = true;
+        reasons.push({
+          code: "missing_mandatory_requirement",
+          requirement_id: reqId,
+          explanation: "Unresolved mandatory requirement: " + reqId,
+        });
+        continue;
+      }
 
       if (req.acknowledged) {
         // Acknowledged knowledge survives leadership departures intact.
@@ -210,11 +218,8 @@ export function runGraduationSimulation(
       }
     }
 
-    if (!hasPreDepartureMissingMandatory && !ownerDeparting) {
-      currentlyHealthy += 1;
-    } else if (!hasPreDepartureMissingMandatory && proc.assigned_successor_id) {
-      currentlyHealthy += 1;
-    }
+    // Coverage before the hypothetical departures cannot depend on the selected owners.
+    if (!hasPreDepartureMissingMandatory) currentlyHealthy += 1;
 
     const atRisk = reasons.length > 0;
     if (!atRisk) {

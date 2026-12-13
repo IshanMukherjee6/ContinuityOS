@@ -1,5 +1,6 @@
+import { organisationUser } from "../lib/organisation";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
-import { assertCanArchiveHandover, getAuthenticatedUser, HttpError } from "../lib/auth";
+import { assertCanArchiveHandover, HttpError } from "../lib/auth";
 import { assertValidStatusTransition } from "../lib/validation";
 import { getHandoverById, updateHandoverRecord } from "../lib/dynamo";
 import { recordActivityEvent } from "../lib/activity";
@@ -16,13 +17,13 @@ export async function archiveHandoverHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    const user = getAuthenticatedUser(event);
+    const user = await organisationUser(event);
     const handoverId = event.pathParameters?.handoverId;
     if (!handoverId) {
       throw new HttpError(400, "MISSING_ID", "handoverId path parameter is required.");
     }
 
-    const existing = await getHandoverById(handoverId);
+    const existing = await getHandoverById(handoverId, user.organisationId);
     if (!existing) {
       throw new HttpError(404, "NOT_FOUND", "Handover not found.");
     }
@@ -41,6 +42,7 @@ export async function archiveHandoverHandler(
         status: "Archived",
         updated_at: new Date().toISOString(),
       },
+      existing.status,
       existing.updated_at
     );
 

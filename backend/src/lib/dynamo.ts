@@ -1,20 +1,21 @@
+import { queryAll } from "./query";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
-  QueryCommand,
   UpdateCommand,
+  TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
 import type { ActivityEvent, Attachment, Handover, HandoverStatus } from "../types/handover";
 import { HttpError } from "./auth";
 
 const client = new DynamoDBClient({});
-const docClient = DynamoDBDocumentClient.from(client);
+const docClient = DynamoDBDocumentClient.from(client, { marshallOptions: { removeUndefinedValues: true } });
 
-const HANDOVERS_TABLE = process.env.HANDOVERS_TABLE || "HandoverVault-Handovers";
-const ATTACHMENTS_TABLE = process.env.ATTACHMENTS_TABLE || "HandoverVault-Attachments";
-const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE || "HandoverVault-Activity";
+const HANDOVERS_TABLE = process.env.HANDOVERS_TABLE;
+const ATTACHMENTS_TABLE = process.env.ATTACHMENTS_TABLE;
+const ACTIVITY_TABLE = process.env.ACTIVITY_TABLE;
 
 export async function putHandover(handover: Handover): Promise<void> {
   await docClient.send(
@@ -25,33 +26,31 @@ export async function putHandover(handover: Handover): Promise<void> {
   );
 }
 
-export async function getHandoverById(handoverId: string): Promise<Handover | null> {
+export async function getHandoverById(handoverId: string, organisationId: string): Promise<Handover | null> {
   const result = await docClient.send(
     new GetCommand({
       TableName: HANDOVERS_TABLE,
       Key: { handover_id: handoverId },
+      ConsistentRead: true,
     })
   );
-  return (result.Item as Handover | undefined) ?? null;
+  return result.Item?.organisation_id === organisationId ? result.Item as Handover : null;
 }
 
 export async function listHandoversBySender(
   senderUserId: string,
   status?: HandoverStatus
 ): Promise<Handover[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: HANDOVERS_TABLE,
-      IndexName: "SenderIndex",
-      KeyConditionExpression: "sender_user_id = :sender",
-      ExpressionAttributeValues: {
-        ":sender": senderUserId,
-        ...(status ? { ":status": status } : {}),
-      },
-      ...(status ? { FilterExpression: "#st = :status", ExpressionAttributeNames: { "#st": "status" } } : {}),
-    })
-  );
-  return (result.Items as Handover[] | undefined) ?? [];
+  return queryAll<Handover>(docClient, {
+    TableName: HANDOVERS_TABLE,
+    IndexName: "SenderIndex",
+    KeyConditionExpression: "sender_user_id = :sender",
+    ExpressionAttributeValues: {
+      ":sender": senderUserId,
+      ...(status ? { ":status": status } : {}),
+    },
+    ...(status ? { FilterExpression: "#st = :status", ExpressionAttributeNames: { "#st": "status" } } : {}),
+  });
 }
 
 export async function listHandoversByRecipient(
@@ -59,41 +58,31 @@ export async function listHandoversByRecipient(
   status?: HandoverStatus
 ): Promise<Handover[]> {
   // MVP query: filter authorized non-Draft handovers containing recipientUserId
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: HANDOVERS_TABLE,
-      IndexName: "StatusIndex",
-      KeyConditionExpression: "#st = :status",
-      FilterExpression: "contains(recipient_user_ids, :recipient)",
-      ExpressionAttributeNames: { "#st": "status" },
-      ExpressionAttributeValues: {
-        ":status": status ?? "Shared",
-        ":recipient": recipientUserId,
-      },
-    })
-  );
-  return (result.Items as Handover[] | undefined) ?? [];
+  return queryAll<Handover>(docClient, {
+    TableName: HANDOVERS_TABLE,
+    IndexName: "StatusIndex",
+    KeyConditionExpression: "#st = :status",
+    FilterExpression: "contains(recipient_user_ids, :recipient)",
+    ExpressionAttributeNames: { "#st": "status" },
+    ExpressionAttributeValues: {
+      ":status": status ?? "Shared",
+      ":recipient": recipientUserId,
+    },
+  });
 }
 
 export async function updateHandoverRecord(
   handoverId: string,
   updates: Partial<Handover>,
+  expectedStatus: HandoverStatus,
   expectedUpdatedAt: string
 ): Promise<Handover> {
   const updateEntries = Object.entries(updates).filter(
     ([key, val]) => key !== "handover_id" && val !== undefined
   );
 
-  if (updateEntries.length === 0) {
-    const existing = await getHandoverById(handoverId);
-    if (!existing) {
-      throw new HttpError(404, "NOT_FOUND", "Handover not found.");
-    }
-    return existing;
-  }
-
-  const exprNames: Record<string, string> = { "#updated_at": "updated_at" };
-  const exprValues: Record<string, unknown> = { ":expected_updated_at": expectedUpdatedAt };
+  const exprNames: Record<string, string> = { "#updated_at": "updated_at", "#status": "status" };
+  const exprValues: Record<string, unknown> = { ":expected_updated_at": expectedUpdatedAt, ":status": expectedStatus };
   const setParts: string[] = [];
 
   updateEntries.forEach(([key, value], idx) => {
@@ -110,7 +99,7 @@ export async function updateHandoverRecord(
         TableName: HANDOVERS_TABLE,
         Key: { handover_id: handoverId },
         UpdateExpression: `SET ${setParts.join(", ")}`,
-        ConditionExpression: "attribute_exists(handover_id) AND #updated_at = :expected_updated_at",
+        ConditionExpression: "attribute_exists(handover_id) AND #status = :status AND #updated_at = :expected_updated_at",
         ExpressionAttributeNames: exprNames,
         ExpressionAttributeValues: exprValues,
         ReturnValues: "ALL_NEW",
@@ -146,20 +135,18 @@ export async function getAttachmentById(
     new GetCommand({
       TableName: ATTACHMENTS_TABLE,
       Key: { handover_id: handoverId, attachment_id: attachmentId },
+      ConsistentRead: true,
     })
   );
   return (result.Item as Attachment | undefined) ?? null;
 }
 
 export async function listAttachmentsByHandover(handoverId: string): Promise<Attachment[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: ATTACHMENTS_TABLE,
-      KeyConditionExpression: "handover_id = :hid",
-      ExpressionAttributeValues: { ":hid": handoverId },
-    })
-  );
-  return (result.Items as Attachment[] | undefined) ?? [];
+  return queryAll<Attachment>(docClient, {
+    TableName: ATTACHMENTS_TABLE,
+    KeyConditionExpression: "handover_id = :hid",
+    ExpressionAttributeValues: { ":hid": handoverId },
+  });
 }
 
 export async function putActivityEvent(event: ActivityEvent): Promise<void> {
@@ -172,13 +159,47 @@ export async function putActivityEvent(event: ActivityEvent): Promise<void> {
 }
 
 export async function listActivityByHandover(handoverId: string): Promise<ActivityEvent[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: ACTIVITY_TABLE,
-      KeyConditionExpression: "handover_id = :hid",
-      ExpressionAttributeValues: { ":hid": handoverId },
-      ScanIndexForward: true,
-    })
-  );
-  return (result.Items as ActivityEvent[] | undefined) ?? [];
+  return queryAll<ActivityEvent>(docClient, {
+    TableName: ACTIVITY_TABLE,
+    KeyConditionExpression: "handover_id = :hid",
+    ExpressionAttributeValues: { ":hid": handoverId },
+    ScanIndexForward: true,
+  });
+}
+
+// Pin downloads to the version inspected by HeadObject. Only one verifier may emit activity.
+export async function commitAttachment(attachment: Attachment, activity: ActivityEvent, org: string) {
+  const { handover_id, attachment_id } = attachment;
+  try {
+    await docClient.send(new TransactWriteCommand({
+      TransactItems: [
+        { ConditionCheck: {
+          TableName: HANDOVERS_TABLE, Key: { handover_id },
+          ConditionExpression: "#st = :draft AND sender_user_id = :owner AND organisation_id = :org",
+          ExpressionAttributeNames: { "#st": "status" },
+          ExpressionAttributeValues: { ":draft": "Draft", ":owner": activity.actor_user_id, ":org": org },
+        } },
+        { Update: {
+          TableName: ATTACHMENTS_TABLE, Key: { handover_id, attachment_id },
+          UpdateExpression: "SET #st = :done, s3_version_id = :version",
+          ConditionExpression: "#st = :pending AND s3_object_key = :key",
+          ExpressionAttributeNames: { "#st": "status" },
+          ExpressionAttributeValues: {
+            ":pending": "PendingUpload", ":done": "Committed",
+            ":version": attachment.s3_version_id, ":key": attachment.s3_object_key,
+          },
+        } },
+        { Put: {
+          TableName: ACTIVITY_TABLE, Item: activity,
+          ConditionExpression: "attribute_not_exists(event_timestamp)",
+        } },
+      ],
+    }));
+    return attachment;
+  } catch (error) {
+    if ((error as Error).name !== "TransactionCanceledException") throw error;
+    const current = await getAttachmentById(handover_id, attachment_id);
+    if (current?.status === "Committed" && current.s3_version_id) return current;
+    throw new HttpError(409, "CONFLICT", "Refresh the draft before retrying verification.");
+  }
 }

@@ -1,6 +1,7 @@
+import { organisationUser } from "../lib/organisation";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
-import { assertCanShareHandover, getAuthenticatedUser, HttpError } from "../lib/auth";
-import { assertValidStatusTransition, validateReadyToShare } from "../lib/validation";
+import { assertCanShareHandover, HttpError } from "../lib/auth";
+import { validateDraftInput, assertValidStatusTransition, validateReadyToShare } from "../lib/validation";
 import { getHandoverById, updateHandoverRecord } from "../lib/dynamo";
 import { recordActivityEvent } from "../lib/activity";
 
@@ -16,23 +17,21 @@ export async function shareHandoverHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    const user = getAuthenticatedUser(event);
+    const user = await organisationUser(event);
     const handoverId = event.pathParameters?.handoverId;
     if (!handoverId) {
       throw new HttpError(400, "MISSING_ID", "handoverId path parameter is required.");
     }
 
-    const existing = await getHandoverById(handoverId);
+    const existing = await getHandoverById(handoverId, user.organisationId);
     if (!existing) {
       throw new HttpError(404, "NOT_FOUND", "Handover not found.");
     }
 
     assertCanShareHandover(user.userId, existing);
 
-    const body = event.body ? (JSON.parse(event.body) as { recipient_user_ids?: string[] }) : {};
-    const nextRecipients = Array.isArray(body.recipient_user_ids)
-      ? body.recipient_user_ids
-      : existing.recipient_user_ids;
+    const body = validateDraftInput(event.body ? JSON.parse(event.body) : {});
+    const nextRecipients = user.recipients(body.recipient_user_ids ?? existing.recipient_user_ids);
 
     // Idempotent retry: already Shared with identical recipients
     if (
@@ -42,6 +41,10 @@ export async function shareHandoverHandler(
       return jsonResponse(200, existing);
     }
 
+    if (existing.status !== "Draft") {
+      throw new HttpError(409, "INVALID_STATE", "Recipients cannot change after sharing.");
+    }
+    await user.validateRequirements(existing.requirement_ids);
     assertValidStatusTransition(existing.status, "Shared");
 
     const candidate = { ...existing, recipient_user_ids: nextRecipients };
@@ -64,6 +67,7 @@ export async function shareHandoverHandler(
         shared_at: existing.shared_at ?? now,
         updated_at: now,
       },
+      existing.status,
       existing.updated_at
     );
 

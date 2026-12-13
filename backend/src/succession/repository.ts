@@ -28,7 +28,7 @@ export interface SuccessionSnapshot {
 
 export interface SuccessionDataSource {
   authorizeMember(user: AuthenticatedUser): Promise<SuccessionMember>;
-  loadSnapshot(departmentId?: string): Promise<SuccessionSnapshot>;
+  loadSnapshot(departmentId?: string, includeHandovers?: boolean): Promise<SuccessionSnapshot>;
 }
 
 export function matchAuthorisedMember(
@@ -67,21 +67,21 @@ export function matchProductionCognitoMember(
   members: SuccessionMember[],
   user: AuthenticatedUser
 ): SuccessionMember {
-  const matched = members.find(
+  const matches = members.filter(
     (m) =>
       m.organisation_id === ORGANISATION_ID &&
       typeof m.cognito_sub === "string" &&
       m.cognito_sub.length > 0 &&
       m.cognito_sub === user.userId
   );
-  if (!matched) {
+  if (matches.length !== 1) {
     throw new HttpError(
       403,
       "FORBIDDEN",
       "Authenticated Cognito subject is not mapped to an authorised organisation member."
     );
   }
-  return matched;
+  return matches[0];
 }
 
 /**

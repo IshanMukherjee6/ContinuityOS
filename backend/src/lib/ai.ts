@@ -7,15 +7,24 @@ import type {
 } from "../types/handover";
 import { HttpError } from "./auth";
 
-const bedrockClient = new BedrockRuntimeClient({});
-const BEDROCK_MODEL_ID =
-  process.env.BEDROCK_MODEL_ID || "anthropic.claude-3-haiku-20240307-v1:0";
+export function configuredModel(): string {
+  const model = process.env.BEDROCK_MODEL_ID?.trim();
+  if (!model || model.toLowerCase() === "disabled") {
+    throw new HttpError(503, "AI_UNAVAILABLE", "AI is disabled. Continue manually.");
+  }
+  return model;
+}
+
+function checkTitle(title: string) {
+  if (title.length > 256) throw new HttpError(400, "INPUT_TOO_LARGE", "Shorten the handover title.");
+}
 
 const MAX_INTERVIEW_TURNS = 10;
 const MAX_ANSWER_LENGTH = 4000;
 const MAX_HISTORY_ITEM_LENGTH = 2000;
 
 export function buildSanitizedAiPrompt(handover: Handover): string {
+  checkTitle(handover.title);
   const payload = {
     title: handover.title,
     description: handover.description,
@@ -45,9 +54,11 @@ export function buildSanitizedAiPrompt(handover: Handover): string {
 
 export async function invokeSummaryModel(prompt: string): Promise<unknown> {
   try {
-    const response = await bedrockClient.send(
+    const modelId = configuredModel();
+    if (Buffer.byteLength(prompt) > 48000) throw new HttpError(400, "INPUT_TOO_LARGE", "Shorten the AI request.");
+    const response = await new BedrockRuntimeClient({}).send(
       new InvokeModelCommand({
-        modelId: BEDROCK_MODEL_ID,
+        modelId,
         contentType: "application/json",
         accept: "application/json",
         body: JSON.stringify({
@@ -59,12 +70,14 @@ export async function invokeSummaryModel(prompt: string): Promise<unknown> {
       })
     );
 
+    if (response.body.byteLength > 65536) invalidOutput();
     const decoded = new TextDecoder().decode(response.body);
     const parsed = JSON.parse(decoded) as { content?: Array<{ text?: string }> };
     const text = parsed.content?.[0]?.text;
     if (!text) {
       throw new HttpError(502, "AI_EMPTY_RESPONSE", "AI provider returned an empty response.");
     }
+    if (Buffer.byteLength(text) > 16384) invalidOutput();
     const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
     try {
       return JSON.parse(cleaned);
@@ -83,38 +96,46 @@ export async function invokeSummaryModel(prompt: string): Promise<unknown> {
   }
 }
 
+function invalidOutput(): never {
+  throw new HttpError(502, "AI_INVALID_OUTPUT", "Invalid structured AI response.");
+}
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) invalidOutput();
+  return value as Record<string, unknown>;
+}
+
+function list(value: unknown): unknown[] {
+  if (!Array.isArray(value) || value.length > 30) invalidOutput();
+  return value;
+}
+
+function text(value: unknown, limit = 4000): string {
+  if (typeof value !== "string" || value.length > limit) invalidOutput();
+  return value;
+}
+
+function strings(value: unknown) {
+  return list(value).map(v => text(v));
+}
+
 export function parseAndValidateAiOutput(rawOutput: unknown): AiSummaryOutput {
-  if (typeof rawOutput !== "object" || rawOutput === null || Array.isArray(rawOutput)) {
-    throw new HttpError(502, "AI_INVALID_OUTPUT", "AI output was not a JSON object.");
-  }
-
-  const obj = rawOutput as Record<string, unknown>;
-  if (typeof obj.summary !== "string") {
-    throw new HttpError(502, "AI_INVALID_OUTPUT", "AI output missing summary string.");
-  }
-
-  const asStringArray = (val: unknown): string[] =>
-    Array.isArray(val) ? val.filter((item): item is string => typeof item === "string") : [];
-
-  const pendingTasks = Array.isArray(obj.pending_tasks)
-    ? obj.pending_tasks
-        .filter((t): t is Record<string, unknown> => typeof t === "object" && t !== null)
-        .map((t) => ({
-          title: typeof t.title === "string" ? t.title : "Untitled task",
-          description: typeof t.description === "string" ? t.description : "",
-          due_date: typeof t.due_date === "string" ? t.due_date : null,
-          confidence: typeof t.confidence === "number" ? t.confidence : undefined,
-        }))
-    : [];
-
+  const obj = object(rawOutput);
   return {
-    summary: obj.summary,
-    completed_work: asStringArray(obj.completed_work),
-    pending_tasks: pendingTasks,
-    blockers: asStringArray(obj.blockers),
-    decisions: asStringArray(obj.decisions),
-    open_questions: asStringArray(obj.open_questions),
-    missing_information: asStringArray(obj.missing_information),
+    summary: text(obj.summary),
+    completed_work: strings(obj.completed_work),
+    pending_tasks: list(obj.pending_tasks).map(value => {
+      const task = object(value);
+      return {
+        title: text(task.title, 256),
+        description: text(task.description),
+        due_date: task.due_date === null ? null : text(task.due_date, 32),
+      };
+    }),
+    blockers: strings(obj.blockers),
+    decisions: strings(obj.decisions),
+    open_questions: strings(obj.open_questions),
+    missing_information: strings(obj.missing_information),
   };
 }
 
@@ -124,7 +145,7 @@ export function validateInterviewRequest(payload: unknown): AiExitInterviewReque
   }
 
   const raw = payload as Record<string, unknown>;
-  if (typeof raw.category !== "string" || raw.category.trim().length === 0) {
+  if (typeof raw.category !== "string" || raw.category.length > 128 || raw.category.trim().length === 0) {
     throw new HttpError(400, "VALIDATION_ERROR", "category is required.");
   }
   if (typeof raw.currentAnswer !== "string" || raw.currentAnswer.trim().length === 0) {
@@ -138,31 +159,24 @@ export function validateInterviewRequest(payload: unknown): AiExitInterviewReque
     );
   }
 
-  const requirements = Array.isArray(raw.requirements)
-    ? raw.requirements.filter(
-        (r): r is AiExitInterviewRequest["requirements"][number] =>
-          typeof r === "object" &&
-          r !== null &&
-          typeof (r as { requirement_id?: unknown }).requirement_id === "string" &&
-          typeof (r as { label?: unknown }).label === "string"
-      )
-    : [];
-
-  const history = Array.isArray(raw.history)
-    ? raw.history
-        .slice(-MAX_INTERVIEW_TURNS)
-        .filter(
-          (h): h is AiExitInterviewRequest["history"][number] =>
-            typeof h === "object" &&
-            h !== null &&
-            typeof (h as { question?: unknown }).question === "string" &&
-            typeof (h as { answer?: unknown }).answer === "string"
-        )
-        .map((h) => ({
-          question: h.question.slice(0, MAX_HISTORY_ITEM_LENGTH),
-          answer: h.answer.slice(0, MAX_HISTORY_ITEM_LENGTH),
-        }))
-    : [];
+  if (!Array.isArray(raw.requirements) || raw.requirements.length > 50 ||
+      !Array.isArray(raw.history) || raw.history.length > MAX_INTERVIEW_TURNS ||
+      (raw.finishRequested !== undefined && typeof raw.finishRequested !== "boolean")) {
+    throw new HttpError(400, "VALIDATION_ERROR", "Invalid requirements or history.");
+  }
+  const requirements = raw.requirements.map(r => {
+    if (!r || typeof r.requirement_id !== "string" || !r.requirement_id || r.requirement_id.length > 128 ||
+        typeof r.label !== "string" || !r.label.trim() || r.label.length > 256) {
+      throw new HttpError(400, "VALIDATION_ERROR", "Invalid requirement.");
+    }
+    return { requirement_id: r.requirement_id, label: r.label };
+  });
+  const history = raw.history.map(h => {
+    if (!h || typeof h.question !== "string" || typeof h.answer !== "string") {
+      throw new HttpError(400, "VALIDATION_ERROR", "Invalid interview history.");
+    }
+    return { question: h.question.slice(0, MAX_HISTORY_ITEM_LENGTH), answer: h.answer.slice(0, MAX_HISTORY_ITEM_LENGTH) };
+  });
 
   return {
     category: raw.category.trim(),
@@ -177,6 +191,7 @@ export function buildInterviewPrompt(
   handover: Handover,
   input: AiExitInterviewRequest
 ): string {
+  checkTitle(handover.title);
   const contextPayload = {
     category: input.category,
     handover_title: handover.title,
@@ -194,6 +209,7 @@ export function buildInterviewPrompt(
     "Only reference requirement_id values supplied in requirements. Do not fabricate requirement IDs.",
     "Do not ask for passwords, API keys, OTPs, or other secrets.",
     "Ask at most one concise, targeted follow-up question about missing operational details, or set nextQuestion to null if finish_requested is true or sufficient detail is captured.",
+    "Use zero-based source_turn_index from history, with current_answer at history.length.",
     "Return ONLY valid JSON matching:",
     '{ "status": "continue" | "ready_for_review", "nextQuestion": string | null, "summary": string, "knowledgeItems": [{ "title": string, "requirement_id": string | null, "content": string, "source_turn_index": number }], "missingRequirements": [{ "requirement_id": string, "reason": string, "suggested_follow_up": string | null }], "warnings": string[] }',
     "",
@@ -203,68 +219,40 @@ export function buildInterviewPrompt(
 }
 
 export function parseAndValidateInterviewOutput(
-  rawOutput: unknown,
-  allowedRequirementIds: Set<string>
+  rawOutput: unknown, allowedRequirementIds: Set<string>, currentTurn: number
 ): AiExitInterviewResponse {
-  if (typeof rawOutput !== "object" || rawOutput === null || Array.isArray(rawOutput)) {
-    throw new HttpError(502, "AI_INVALID_OUTPUT", "AI interview output was not a JSON object.");
+  const obj = object(rawOutput);
+  if (obj.status !== "continue" && obj.status !== "ready_for_review") invalidOutput();
+  const nextQuestion = obj.nextQuestion === null ? null : text(obj.nextQuestion, 2000);
+  if (obj.status === "continue" ? !nextQuestion?.trim() : nextQuestion !== null) invalidOutput();
+  function requirement(value: unknown) {
+    const id = text(value, 128);
+    if (!allowedRequirementIds.has(id)) invalidOutput();
+    return id;
   }
-
-  const obj = rawOutput as Record<string, unknown>;
-  if (obj.status !== "continue" && obj.status !== "ready_for_review") {
-    throw new HttpError(502, "AI_INVALID_OUTPUT", "AI interview output has invalid status.");
-  }
-  if (typeof obj.summary !== "string") {
-    throw new HttpError(502, "AI_INVALID_OUTPUT", "AI interview output missing summary.");
-  }
-
-  const nextQuestion = typeof obj.nextQuestion === "string" ? obj.nextQuestion : null;
-
-  const knowledgeItems = Array.isArray(obj.knowledgeItems)
-    ? obj.knowledgeItems
-        .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
-        .map((item) => {
-          const reqId =
-            typeof item.requirement_id === "string" &&
-            allowedRequirementIds.has(item.requirement_id)
-              ? item.requirement_id
-              : null;
-          return {
-            title: typeof item.title === "string" ? item.title : "Untitled item",
-            requirement_id: reqId,
-            content: typeof item.content === "string" ? item.content : "",
-            source_turn_index:
-              typeof item.source_turn_index === "number" ? item.source_turn_index : 0,
-          };
-        })
-    : [];
-
-  const missingRequirements = Array.isArray(obj.missingRequirements)
-    ? obj.missingRequirements
-        .filter((m): m is Record<string, unknown> => typeof m === "object" && m !== null)
-        .filter(
-          (m) =>
-            typeof m.requirement_id === "string" &&
-            allowedRequirementIds.has(m.requirement_id)
-        )
-        .map((m) => ({
-          requirement_id: m.requirement_id as string,
-          reason: typeof m.reason === "string" ? m.reason : "Missing operational detail.",
-          suggested_follow_up:
-            typeof m.suggested_follow_up === "string" ? m.suggested_follow_up : null,
-        }))
-    : [];
-
-  const warnings = Array.isArray(obj.warnings)
-    ? obj.warnings.filter((w): w is string => typeof w === "string")
-    : [];
-
   return {
     status: obj.status,
     nextQuestion,
-    summary: obj.summary,
-    knowledgeItems,
-    missingRequirements,
-    warnings,
+    summary: text(obj.summary),
+    knowledgeItems: list(obj.knowledgeItems).map(value => {
+      const item = object(value);
+      const index = item.source_turn_index;
+      if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index > currentTurn) invalidOutput();
+      return {
+        title: text(item.title, 256),
+        content: text(item.content),
+        requirement_id: item.requirement_id === null ? null : requirement(item.requirement_id),
+        source_turn_index: index,
+      };
+    }),
+    missingRequirements: list(obj.missingRequirements).map(value => {
+      const item = object(value);
+      return {
+        requirement_id: requirement(item.requirement_id),
+        reason: text(item.reason),
+        suggested_follow_up: item.suggested_follow_up === null ? null : text(item.suggested_follow_up),
+      };
+    }),
+    warnings: strings(obj.warnings),
   };
 }

@@ -1,5 +1,6 @@
+import { organisationUser } from "../lib/organisation";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
-import { assertCanReadHandover, getAuthenticatedUser, HttpError } from "../lib/auth";
+import { assertCanReadHandover, HttpError } from "../lib/auth";
 import {
   getHandoverById,
   listActivityByHandover,
@@ -18,13 +19,13 @@ export async function getHandoverHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    const user = getAuthenticatedUser(event);
+    const user = await organisationUser(event);
     const handoverId = event.pathParameters?.handoverId;
     if (!handoverId) {
       throw new HttpError(400, "MISSING_ID", "handoverId path parameter is required.");
     }
 
-    const handover = await getHandoverById(handoverId);
+    const handover = await getHandoverById(handoverId, user.organisationId);
     if (!handover) {
       throw new HttpError(404, "NOT_FOUND", "Handover not found.");
     }
@@ -36,7 +37,7 @@ export async function getHandoverHandler(
       listActivityByHandover(handoverId),
     ]);
 
-    const attachments = allAttachments.filter((a) => a.status !== "PendingUpload");
+    const attachments = allAttachments.filter((a) => a.status === "Committed" && a.s3_version_id && a.s3_version_id !== "null");
 
     return jsonResponse(200, { handover, attachments, activity });
   } catch (err: unknown) {

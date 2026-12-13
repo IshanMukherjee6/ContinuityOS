@@ -40,9 +40,7 @@ export const GraduationSimulatorPanel: React.FC<
   modeLabel,
 }) => {
   const [context, setContext] = useState<SimulatorContextResponse | null>(null);
-  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([
-    "aster-lina",
-  ]);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [departmentId, setDepartmentId] = useState<string>("");
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -69,7 +67,10 @@ export const GraduationSimulatorPanel: React.FC<
         }
         try {
           const ctx = await fetchContext();
-          if (active) setContext(ctx);
+          if (active) {
+            setContext(ctx);
+            setSelectedMemberIds(ctx.members.slice(0, 1).map(member => member.member_id));
+          }
         } catch (err) {
           if (active) {
             setContext(null);
@@ -86,7 +87,9 @@ export const GraduationSimulatorPanel: React.FC<
       }
 
       if (active) {
-        setContext(getLocalSimulatorContext());
+        const local = getLocalSimulatorContext();
+        setContext(local);
+        setSelectedMemberIds(local.members.slice(0, 1).map(member => member.member_id));
         setLoading(false);
       }
     }
@@ -118,6 +121,7 @@ export const GraduationSimulatorPanel: React.FC<
         const res = await runSimulation(req);
         setResult(res);
       } else {
+        if (isLive) throw new Error("Live simulation endpoint unavailable.");
         setResult(runLocalSimulation(req, handovers));
       }
     } catch (err) {
@@ -130,7 +134,7 @@ export const GraduationSimulatorPanel: React.FC<
   }
 
   function handleReset() {
-    setSelectedMemberIds(["aster-lina"]);
+    setSelectedMemberIds(context?.members.slice(0, 1).map(member => member.member_id) ?? []);
     setDepartmentId("");
     setResult(null);
     setError(null);

@@ -1,8 +1,8 @@
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-const s3Client = new S3Client({});
-const ATTACHMENTS_BUCKET = process.env.ATTACHMENTS_BUCKET || "handover-vault-attachments";
+const s3Client = new S3Client({ requestChecksumCalculation: "WHEN_REQUIRED" });
+const ATTACHMENTS_BUCKET = process.env.ATTACHMENTS_BUCKET;
 const PRESIGNED_TTL_SECONDS = 300; // 5 minutes
 
 export async function createPresignedUploadUrl(
@@ -17,17 +17,22 @@ export async function createPresignedUploadUrl(
     ContentLength: sizeBytes,
   });
 
-  return getSignedUrl(s3Client, command, { expiresIn: PRESIGNED_TTL_SECONDS });
+  return getSignedUrl(s3Client, command, {
+    expiresIn: PRESIGNED_TTL_SECONDS,
+    signableHeaders: new Set(["content-type"]),
+  });
 }
 
 export async function createPresignedDownloadUrl(
   key: string,
-  fileName: string
+  fileName: string,
+  versionId: string
 ): Promise<string> {
   const safeFileName = fileName.replace(/["\r\n]/g, "_");
   const command = new GetObjectCommand({
     Bucket: ATTACHMENTS_BUCKET,
     Key: key,
+    VersionId: versionId,
     ResponseContentDisposition: `attachment; filename="${safeFileName}"`,
   });
 
@@ -35,6 +40,7 @@ export async function createPresignedDownloadUrl(
 }
 
 export interface HeadObjectMetadata {
+  versionId?: string;
   contentLength?: number;
   contentType?: string;
 }
@@ -48,6 +54,7 @@ export async function headAttachmentObject(key: string): Promise<HeadObjectMetad
       })
     );
     return {
+      versionId: response.VersionId,
       contentLength: response.ContentLength,
       contentType: response.ContentType,
     };

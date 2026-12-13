@@ -1,20 +1,20 @@
+import { queryAll } from "../lib/query";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
   PutCommand,
-  QueryCommand,
-  ScanCommand,
-  UpdateCommand,
+  TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { HttpError, type AuthenticatedUser } from "../lib/auth";
 import {
   ORGANISATION_ID,
   ORGANISATION_NAME,
   SEED_HANDOVERS,
+  SEED_MEMBERS,
+  SEED_REQUIREMENTS,
 } from "./fixtures";
 import {
   buildSeedDynamoItems,
-  filterHandoversForOrganisation,
   matchProductionCognitoMember,
   type CognitoSubMapping,
   type SuccessionDataSource,
@@ -54,6 +54,10 @@ type SuccessionItem = Record<string, unknown> & {
   entity_type?: string;
 };
 
+function domainFields({ PK, SK, entity_type, ...data }: SuccessionItem) {
+  return data;
+}
+
 /**
  * Production DynamoDB data source.
  * Reads live DynamoDB tables strictly and NEVER silently substitutes fictional fixtures.
@@ -62,10 +66,14 @@ export class DynamoSuccessionDataSource implements SuccessionDataSource {
   private readonly docClient = createDocClient();
 
   async authorizeMember(user: AuthenticatedUser): Promise<SuccessionMember> {
+    return matchProductionCognitoMember(await this.listMembers(), user);
+  }
+
+  async listMembers(): Promise<SuccessionMember[]> {
     const { successionTable } = getRequiredTableNames();
     const pk = `ORG#${ORGANISATION_ID}`;
     const items = await this.queryOrgItems(successionTable, pk, "MEMBER#");
-    const members = items.map((i) => i as unknown as SuccessionMember);
+    const members = items.map((i) => domainFields(i) as unknown as SuccessionMember);
 
     if (members.length === 0) {
       throw new HttpError(
@@ -75,40 +83,54 @@ export class DynamoSuccessionDataSource implements SuccessionDataSource {
       );
     }
 
-    return matchProductionCognitoMember(members, user);
+    return members.filter(m => m.organisation_id === ORGANISATION_ID);
   }
 
-  async loadSnapshot(departmentId?: string): Promise<SuccessionSnapshot> {
+  async validateRequirements(ids?: string[]) {
+    if (!ids?.length) return;
+    const items = await this.queryOrgItems(getRequiredTableNames().successionTable, "ORG#" + ORGANISATION_ID, "REQ#");
+    const valid = new Set(items.map(item => item.requirement_id));
+    if (ids.some(id => !valid.has(id))) {
+      throw new HttpError(400, "INVALID_REQUIREMENT", "Unknown organisation requirement.");
+    }
+  }
+
+  async loadSnapshot(departmentId?: string, includeHandovers = true): Promise<SuccessionSnapshot> {
     const { successionTable, handoversTable } = getRequiredTableNames();
     const pk = `ORG#${ORGANISATION_ID}`;
     const items = await this.queryOrgItems(successionTable, pk);
 
     const departments = items
       .filter((i) => i.SK.startsWith("DEPT#"))
-      .map((i) => i as unknown as Department);
+      .map((i) => domainFields(i) as unknown as Department);
     const members = items
       .filter((i) => i.SK.startsWith("MEMBER#"))
-      .map((i) => i as unknown as SuccessionMember);
+      .map((i) => domainFields(i) as unknown as SuccessionMember)
+      .filter(m => m.organisation_id === ORGANISATION_ID);
     const requirementsAll = items
       .filter((i) => i.SK.startsWith("REQ#"))
-      .map((i) => i as unknown as KnowledgeRequirement);
+      .map((i) => domainFields(i) as unknown as KnowledgeRequirement);
     const processesAll = items
       .filter((i) => i.SK.startsWith("PROC#"))
-      .map((i) => i as unknown as OperationalProcess);
+      .map((i) => domainFields(i) as unknown as OperationalProcess);
 
-    // Project only metadata fields required for Knowledge Debt & Simulator;
-    // never read private handover body fields (context, blockers, decisions).
-    const handoversRes = await this.docClient.send(
-      new ScanCommand({
-        TableName: handoversTable,
-        ProjectionExpression:
-          "handover_id, #st, sender_user_id, recipient_user_ids, acknowledged_at, requirement_ids",
-        ExpressionAttributeNames: { "#st": "status" },
-      })
-    );
-    const allHandovers = (handoversRes.Items ??
-      []) as HandoverWithRequirements[];
-    const handovers = filterHandoversForOrganisation(allHandovers, members);
+    const rows = includeHandovers ? await queryAll<HandoverWithRequirements>(this.docClient, {
+      TableName: handoversTable,
+      IndexName: "OrganisationIndex",
+      KeyConditionExpression: "organisation_id = :org",
+      ExpressionAttributeValues: { ":org": ORGANISATION_ID },
+      ProjectionExpression: "organisation_id, handover_id, #st, acknowledged_at, requirement_ids",
+      ExpressionAttributeNames: { "#st": "status" },
+    }) : [];
+    const handovers = rows.filter(row => row.organisation_id === ORGANISATION_ID);
+
+    // Honour explicit PATCH replacements and clears ahead of legacy seed pointers.
+    const links = new Map(handovers.map(h => [h.handover_id, h.requirement_ids]));
+    for (const req of requirementsAll) {
+      if (req.handover_id && links.get(req.handover_id)?.includes(req.requirement_id) === false) {
+        req.handover_id = null;
+      }
+    }
 
     return {
       organisationId: ORGANISATION_ID,
@@ -130,18 +152,13 @@ export class DynamoSuccessionDataSource implements SuccessionDataSource {
     pk: string,
     skPrefix?: string
   ): Promise<SuccessionItem[]> {
-    const res = await this.docClient.send(
-      new QueryCommand({
-        TableName: tableName,
-        KeyConditionExpression: skPrefix
-          ? "PK = :pk AND begins_with(SK, :prefix)"
-          : "PK = :pk",
-        ExpressionAttributeValues: skPrefix
-          ? { ":pk": pk, ":prefix": skPrefix }
-          : { ":pk": pk },
-      })
-    );
-    return (res.Items ?? []) as SuccessionItem[];
+    const items = await queryAll<SuccessionItem>(this.docClient, {
+      TableName: tableName,
+      ConsistentRead: true,
+      KeyConditionExpression: skPrefix ? "PK = :pk AND begins_with(SK, :prefix)" : "PK = :pk",
+      ExpressionAttributeValues: skPrefix ? { ":pk": pk, ":prefix": skPrefix } : { ":pk": pk },
+    });
+    return items;
   }
 }
 
@@ -176,15 +193,43 @@ export async function seedSuccessionData(options: {
 
   const docClient = createDocClient(region);
   const cognitoSubs = options.cognitoSubs ?? {};
-  const seedItems = buildSeedDynamoItems(ORGANISATION_ID, cognitoSubs);
+  const subs = SEED_MEMBERS.map(m => cognitoSubs[m.member_id]);
+  if (!/^[a-z]{2}(?:-[a-z0-9]+)+-\d+$/.test(region) ||
+      ![successionTable, handoversTable].every(t => /^[A-Za-z0-9_.-]{3,255}$/.test(t)) ||
+      successionTable === handoversTable ||
+      subs.some(s => !s || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s)) ||
+      new Set(subs.map(s => s?.toLowerCase())).size !== subs.length) {
+    throw new Error("Expected distinct stack tables, region and three unique Cognito subjects.");
+  }
 
+  const seedItems = buildSeedDynamoItems(ORGANISATION_ID, cognitoSubs);
+  const members = seedItems.filter(item => item.entity_type === "member");
+  // Bind all demo identities together. A conflicting existing binding cancels the transaction.
+  await docClient.send(new TransactWriteCommand({
+    TransactItems: members.map(item => {
+      const fields = Object.entries(item).filter(([key]) => !["PK", "SK", "cognito_sub"].includes(key));
+      return { Update: {
+        TableName: successionTable,
+        Key: { PK: item.PK, SK: item.SK },
+        ConditionExpression: "attribute_not_exists(cognito_sub) OR attribute_type(cognito_sub, :null) OR cognito_sub = :sub",
+        UpdateExpression: "SET cognito_sub = :sub, " + fields.map(([key]) =>
+          "#" + key + " = if_not_exists(#" + key + ", :" + key + ")").join(", "),
+        ExpressionAttributeNames: Object.fromEntries(fields.map(([key]) => ["#" + key, key])),
+        ExpressionAttributeValues: {
+          ":sub": cognitoSubs[item.SK.slice("MEMBER#".length)], ":null": "NULL",
+          ...Object.fromEntries(fields.map(([key, value]) => [":" + key, value])),
+        },
+      } };
+    }),
+  }));
   let successionCreated = 0;
   let successionSkipped = 0;
-  let cognitoMappingsUpdated = 0;
+  const cognitoMappingsUpdated = members.length;
   let handoversCreated = 0;
   let handoversSkipped = 0;
 
   for (const item of seedItems) {
+    if (item.entity_type === "member") continue;
     try {
       await docClient.send(
         new PutCommand({
@@ -204,29 +249,20 @@ export async function seedSuccessionData(options: {
     }
   }
 
-  for (const [memberId, sub] of Object.entries(cognitoSubs)) {
-    if (!sub) continue;
-    await docClient.send(
-      new UpdateCommand({
-        TableName: successionTable,
-        Key: { PK: `ORG#${ORGANISATION_ID}`, SK: `MEMBER#${memberId}` },
-        UpdateExpression: "SET cognito_sub = :sub",
-        ExpressionAttributeValues: { ":sub": sub },
-      })
-    );
-    cognitoMappingsUpdated += 1;
-  }
-
   if (options.includeSampleHandovers) {
     for (const handover of SEED_HANDOVERS) {
-      const remappedSender =
-        cognitoSubs[handover.sender_user_id] ?? handover.sender_user_id;
-      const remappedRecipients = handover.recipient_user_ids.map(
-        (id) => cognitoSubs[id] ?? id
-      );
-      const remappedAckBy = handover.acknowledged_by
-        ? cognitoSubs[handover.acknowledged_by] ?? handover.acknowledged_by
-        : handover.acknowledged_by;
+      const remap = (id: string) => {
+        const sub = cognitoSubs[id];
+        if (!sub) throw new Error("Missing demo member mapping.");
+        return sub;
+      };
+      if (!handover.requirement_ids?.length || handover.requirement_ids.some(id =>
+        !SEED_REQUIREMENTS.some(r => r.requirement_id === id && r.handover_id === handover.handover_id))) {
+        throw new Error("Invalid sample requirement linkage.");
+      }
+      const remappedSender = remap(handover.sender_user_id);
+      const remappedRecipients = handover.recipient_user_ids.map(remap);
+      const remappedAckBy = handover.acknowledged_by ? remap(handover.acknowledged_by) : null;
 
       try {
         await docClient.send(
@@ -234,6 +270,7 @@ export async function seedSuccessionData(options: {
             TableName: handoversTable,
             Item: {
               ...handover,
+              organisation_id: ORGANISATION_ID,
               sender_user_id: remappedSender,
               recipient_user_ids: remappedRecipients,
               acknowledged_by: remappedAckBy,

@@ -159,7 +159,7 @@ export interface SimulatorContextResponse {
   organisation_id: string;
   organisation_name: string;
   departments: Department[];
-  members: SuccessionMember[];
+  members: Omit<SuccessionMember, "email" | "cognito_sub" | "organisation_id">[];
   processes: OperationalProcess[];
 }
 

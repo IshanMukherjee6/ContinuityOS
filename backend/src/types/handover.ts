@@ -17,6 +17,8 @@ export interface ReferenceLink {
 }
 
 export interface Handover {
+  organisation_id?: string;
+  requirement_ids?: string[];
   handover_id: string;
   title: string;
   description: string;
@@ -42,6 +44,7 @@ export interface Attachment {
   attachment_id: string;
   handover_id: string;
   s3_object_key: string;
+  s3_version_id?: string;
   file_name: string;
   content_type: string;
   size_bytes: number;
@@ -138,6 +141,7 @@ export interface ValidationError {
 }
 
 export interface CreateOrUpdateHandoverInput {
+  requirement_ids?: string[];
   title?: string;
   description?: string;
   category?: string;

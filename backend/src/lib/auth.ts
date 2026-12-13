@@ -32,7 +32,7 @@ export function getAuthenticatedUser(event: APIGatewayProxyEventV2): Authenticat
   const claims = authorizer?.jwt?.claims;
   const sub = claims?.sub;
 
-  if (typeof sub !== "string" || sub.trim().length === 0) {
+  if (claims?.token_use !== "access" || typeof sub !== "string" || sub.trim().length === 0) {
     throw new HttpError(401, "UNAUTHORIZED", "Missing or invalid authentication token.");
   }
 
@@ -43,12 +43,15 @@ export function getAuthenticatedUser(event: APIGatewayProxyEventV2): Authenticat
   };
 }
 
+export function isVisibleToRecipient(userId: string, handover: Handover): boolean {
+  const published = handover.status === "Shared" || handover.status === "Acknowledged" ||
+    (handover.status === "Archived" && Boolean(handover.shared_at));
+  return published && handover.recipient_user_ids.includes(userId);
+}
+
 export function assertCanReadHandover(userId: string, handover: Handover): void {
   const isSender = handover.sender_user_id === userId;
-  const isRecipient =
-    handover.status !== "Draft" && handover.recipient_user_ids.includes(userId);
-
-  if (!isSender && !isRecipient) {
+  if (!isSender && !isVisibleToRecipient(userId, handover)) {
     throw new HttpError(403, "FORBIDDEN", "You do not have permission to access this handover.");
   }
 }
@@ -69,7 +72,7 @@ export function assertCanShareHandover(userId: string, handover: Handover): void
 }
 
 export function assertCanAcknowledgeHandover(userId: string, handover: Handover): void {
-  if (!handover.recipient_user_ids.includes(userId)) {
+  if (handover.sender_user_id === userId || handover.recipient_user_ids.length !== 1 || !handover.recipient_user_ids.includes(userId)) {
     throw new HttpError(403, "FORBIDDEN", "Only an authorized recipient can acknowledge this handover.");
   }
   if (handover.status !== "Shared" && handover.status !== "Acknowledged") {

@@ -1,15 +1,14 @@
+import { organisationUser } from "../lib/organisation";
 import { randomUUID } from "crypto";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import {
   assertCanEditHandover,
   assertCanReadHandover,
-  getAuthenticatedUser,
   HttpError,
 } from "../lib/auth";
 import { validateAttachmentRequest } from "../lib/validation";
-import { getAttachmentById, getHandoverById, putAttachmentRecord } from "../lib/dynamo";
+import { commitAttachment, getAttachmentById, getHandoverById, putAttachmentRecord } from "../lib/dynamo";
 import { createPresignedDownloadUrl, createPresignedUploadUrl, headAttachmentObject } from "../lib/s3";
-import { recordActivityEvent } from "../lib/activity";
 import type { Attachment, CreateAttachmentInput } from "../types/handover";
 
 function jsonResponse(statusCode: number, body: unknown): APIGatewayProxyResultV2 {
@@ -24,13 +23,13 @@ export async function createAttachmentUploadHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    const user = getAuthenticatedUser(event);
+    const user = await organisationUser(event);
     const handoverId = event.pathParameters?.handoverId;
     if (!handoverId) {
       throw new HttpError(400, "MISSING_ID", "handoverId path parameter is required.");
     }
 
-    const handover = await getHandoverById(handoverId);
+    const handover = await getHandoverById(handoverId, user.organisationId);
     if (!handover) {
       throw new HttpError(404, "NOT_FOUND", "Handover not found.");
     }
@@ -77,7 +76,7 @@ export async function getAttachmentDownloadHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    const user = getAuthenticatedUser(event);
+    const user = await organisationUser(event);
     const handoverId = event.pathParameters?.handoverId;
     const attachmentId = event.pathParameters?.attachmentId;
 
@@ -85,7 +84,7 @@ export async function getAttachmentDownloadHandler(
       throw new HttpError(400, "MISSING_ID", "handoverId and attachmentId are required.");
     }
 
-    const handover = await getHandoverById(handoverId);
+    const handover = await getHandoverById(handoverId, user.organisationId);
     if (!handover) {
       throw new HttpError(404, "NOT_FOUND", "Handover not found.");
     }
@@ -95,7 +94,7 @@ export async function getAttachmentDownloadHandler(
     if (!attachment) {
       throw new HttpError(404, "NOT_FOUND", "Attachment not found.");
     }
-    if (attachment.status !== "Committed") {
+    if (attachment.status !== "Committed" || !attachment.s3_version_id || attachment.s3_version_id === "null") {
       throw new HttpError(
         409,
         "ATTACHMENT_NOT_COMMITTED",
@@ -105,7 +104,8 @@ export async function getAttachmentDownloadHandler(
 
     const downloadUrl = await createPresignedDownloadUrl(
       attachment.s3_object_key,
-      attachment.file_name
+      attachment.file_name,
+      attachment.s3_version_id
     );
 
     return jsonResponse(200, { download_url: downloadUrl, attachment });
@@ -121,7 +121,7 @@ export async function verifyAttachmentUploadHandler(
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> {
   try {
-    const user = getAuthenticatedUser(event);
+    const user = await organisationUser(event);
     const handoverId = event.pathParameters?.handoverId;
     const attachmentId = event.pathParameters?.attachmentId;
 
@@ -129,7 +129,7 @@ export async function verifyAttachmentUploadHandler(
       throw new HttpError(400, "MISSING_ID", "handoverId and attachmentId are required.");
     }
 
-    const handover = await getHandoverById(handoverId);
+    const handover = await getHandoverById(handoverId, user.organisationId);
     if (!handover) {
       throw new HttpError(404, "NOT_FOUND", "Handover not found.");
     }
@@ -140,7 +140,7 @@ export async function verifyAttachmentUploadHandler(
       throw new HttpError(404, "NOT_FOUND", "Attachment not found.");
     }
 
-    if (attachment.status === "Committed") {
+    if (attachment.status === "Committed" && attachment.s3_version_id && attachment.s3_version_id !== "null") {
       return jsonResponse(200, { attachment });
     }
 
@@ -153,15 +153,15 @@ export async function verifyAttachmentUploadHandler(
       );
     }
 
-    if (head.contentLength !== undefined && head.contentLength !== attachment.size_bytes) {
+    if (!head.versionId || head.versionId === "null" || head.contentLength !== attachment.size_bytes) {
       throw new HttpError(
         409,
         "UPLOAD_MISMATCH",
-        "Uploaded object size does not match declared attachment size."
+        "Missing S3 version or incorrect object size."
       );
     }
 
-    if (head.contentType && head.contentType !== attachment.content_type) {
+    if (head.contentType !== attachment.content_type) {
       throw new HttpError(
         409,
         "UPLOAD_MISMATCH",
@@ -172,16 +172,18 @@ export async function verifyAttachmentUploadHandler(
     const committed: Attachment = {
       ...attachment,
       status: "Committed",
+      s3_version_id: head.versionId,
     };
-    await putAttachmentRecord(committed);
-    await recordActivityEvent({
+    const saved = await commitAttachment(committed, {
+      event_id: randomUUID(),
+      event_timestamp: new Date().toISOString(),
       handover_id: handoverId,
       actor_user_id: user.userId,
       event_type: "attachment_added",
       minimal_event_metadata: { file_name: attachment.file_name },
-    });
+    }, user.organisationId);
 
-    return jsonResponse(200, { attachment: committed });
+    return jsonResponse(200, { attachment: saved });
   } catch (err: unknown) {
     if (err instanceof HttpError) {
       return jsonResponse(err.statusCode, { error: err.code, message: err.message });

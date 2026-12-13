@@ -24,12 +24,12 @@ async function main() {
   };
 
   if (
-    !cognitoSubs["aster-lina"] &&
-    !cognitoSubs["aster-kai"] &&
+    !cognitoSubs["aster-lina"] ||
+    !cognitoSubs["aster-kai"] ||
     !cognitoSubs["aster-noor"]
   ) {
     console.error(
-      "At least one deployed Cognito sub mapping (COGNITO_SUB_LINA, COGNITO_SUB_KAI, COGNITO_SUB_NOOR) must be set."
+      "All three deployed Cognito sub mappings (COGNITO_SUB_LINA, COGNITO_SUB_KAI, COGNITO_SUB_NOOR) must be set."
     );
     process.exit(1);
   }
@@ -45,7 +45,7 @@ async function main() {
   console.log("Succession seed completed (idempotent):", JSON.stringify(result));
 }
 
-main().catch((err) => {
-  console.error("Seed failed:", err);
+main().catch(() => {
+  console.error("Seed failed. Check deployment outputs, permissions and member bindings.");
   process.exit(1);
 });

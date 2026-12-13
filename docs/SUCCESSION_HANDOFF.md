@@ -1,9 +1,9 @@
 # Soumain (`s` Branch) — Final Integration Handoff & Closure Report
 
-**Project:** ContinuityOS (AWS CodeQuest 2026 — Track 7: Handover Vault)  
-**Branch:** `s` (`origin/s`)  
-**Previous Checkpoint:** `17ad88033f35133dabfdac6151c6032dafea4f53`  
-**Status:** Feature development complete; ready for `integration/release` merge.  
+**Project:** ContinuityOS (AWS CodeQuest 2026 — Track 7: Handover Vault)
+**Branch:** `s` (`origin/s`)
+**Previous Checkpoint:** `17ad88033f35133dabfdac6151c6032dafea4f53`
+**Status:** Feature development complete; ready for `integration/release` merge.
 
 ---
 
@@ -33,7 +33,7 @@
 
 ---
 
-## 2. Actual Algorithm, Handler & Contract Test Results
+## 2. Historical teammate test report (before integration)
 - **Test Command:** `tsx --test backend/tests/succession/*.test.ts` -> **20/20 passed** (`pass 20, fail 0, skipped 0`, `246.37ms`).
 - **Strict Typecheck:** `tsc --noEmit --strict` -> **`BACKEND_TSC=0`**, **`FRONTEND_TSC=0`** (verified across domain, DynamoDB repository, all 4 Lambda handlers, and both React TSX feature modules).
 - **Verified Coverage:**
@@ -48,21 +48,21 @@
 ## 3. Closure of Karan's 8 Final Requirements
 
 ### 3.1 `requirement_ids` Linkage & Readiness Recalculation (Requirements #1 & #2)
-- `resolveRequirementViews` (`backend/src/domain/knowledgeDebt.ts`) resolves each requirement against `HandoverVault-Handovers` via **both** `req.handover_id === handover.handover_id` **and** `handover.requirement_ids?.includes(req.requirement_id)`.
+- `resolveRequirementViews` (`backend/src/domain/knowledgeDebt.ts`) resolves each requirement against `HandoversTable` via **both** `req.handover_id === handover.handover_id` **and** `handover.requirement_ids?.includes(req.requirement_id)`.
 - Only handovers with `status === "Acknowledged"` (or `status === "Archived"` with `acknowledged_at !== null`) contribute weight. `Draft` and unacknowledged `Shared` handovers contribute `0`.
-- **Action needed from Ishan:** Allow optional `requirement_ids?: string[]` on `Handover` in `backend/src/types/handover.ts`, `validateDraftInput` (`backend/src/lib/validation.ts`), `createHandover.ts`, and `updateHandover.ts` so new handovers persist `requirement_ids` across save/edit/share/acknowledge.
+- F06B persists up to 50 distinct organisation requirement IDs (128 characters each). Omitted links survive PATCH. An explicit array replaces them and [] clears them, including legacy reverse pointers.
 
 ### 3.2 Production Cognito `sub` Mapping & Organisation Authorisation (Requirement #3)
 - `SuccessionMember` includes `organisation_id: string` and `cognito_sub: string | null`.
 - All 4 Lambda handlers call `getAuthenticatedUser(event)` (`401` if unauthenticated) followed by `await dataSource.authorizeMember(user)` (`403 FORBIDDEN` if not mapped):
-  - **Production DynamoDB mode (`matchProductionCognitoMember`):** Strictly requires `member.cognito_sub === user.userId` (`claims.sub`). Does **not** fall back to unverified `email` claims and works identically for Cognito Access Tokens and ID Tokens.
-  - Scanned handovers in `DynamoSuccessionDataSource` are filtered via `filterHandoversForOrganisation` to only records whose `sender_user_id` or `recipient_user_ids` belong to authorised `MEMBER#` records, using `ProjectionExpression` (`handover_id, status, sender_user_id, recipient_user_ids, acknowledged_at, requirement_ids`) so private handover bodies are never fetched.
+  - **Production DynamoDB mode (`matchProductionCognitoMember`):** Strictly requires `member.cognito_sub === user.userId` (`claims.sub`). Does **not** fall back to unverified `email` claims and rejects ID tokens at the API boundary.
+  - Paginated OrganisationIndex queries retrieve only handover metadata. Legacy records without organisation_id require a trusted migration before visibility.
 
 ### 3.3 Executable Idempotent Seed Instructions & Cognito Binding (Requirements #4 & #5)
 - Seeding is **explicit** (never run silently inside live read/simulation handlers).
 - **Module:** `backend/src/succession/dynamoRepository.ts` (`seedSuccessionData`) and CLI `backend/src/succession/seedCli.ts`.
 - **Dynamic stack configuration:** `seedCli.ts` requires `AWS_REGION`, `SUCCESSION_TABLE`, `HANDOVERS_TABLE`, and Cognito `sub` bindings to be explicitly provided from your F05A SAM stack outputs (failing fast if any are missing; no hardcoded table/region defaults).
-- **Idempotency:** Uses DynamoDB `ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"` on `SUCCESSION_TABLE` (`attribute_not_exists(handover_id)` for sample handovers), plus explicit `UpdateCommand` to bind `cognito_sub` on `MEMBER#*` rows.
+- Bind all three unique Cognito UUIDs in one conditional transaction. An existing different binding blocks the operation. Other rows use conditional inserts. Only --with-handovers or SEED_SAMPLE_HANDOVERS=true requests sample handovers.
 - **Command to execute using your actual deployed SAM stack outputs (do NOT run until stack is deployed):**
   ```powershell
   $env:AWS_REGION="<deployed-sam-region>"
@@ -76,7 +76,7 @@
   ```
 
 ### 3.4 Live Production Mode Strict Non-Fallback Guarantee (Requirement #6)
-- **Backend:** `DynamoSuccessionDataSource.loadSnapshot()` strictly reads `SUCCESSION_TABLE` and `HANDOVERS_TABLE` and **never** injects fictional fixtures at runtime. If unseeded, `/readiness` returns `configured: false, overall_readiness: null, risk_level: "not_configured"` and `authorizeMember` rejects unmapped callers with `403`.
+- **Backend:** `DynamoSuccessionDataSource.loadSnapshot()` strictly reads `SUCCESSION_TABLE` and `HANDOVERS_TABLE` and **never** injects fictional fixtures at runtime. Unmapped callers receive 403. Authorised members with no requirements receive an unconfigured report.
 - **Frontend:** Both `KnowledgeDebtPanel` and `GraduationSimulatorPanel` accept `liveMode?: boolean` (and auto-detect live fetchers). When `liveMode` is `true` (or live fetchers are supplied) and a request fails or fetchers are missing, they display an error alert and **never** fall back to `mockData.ts` or `mockEngine.ts`.
 
 ---
@@ -90,14 +90,43 @@
 - `POST /simulator/run` -> `dist/handlers/runGraduationSimulation.runGraduationSimulationHandler`
 
 ### DynamoDB & IAM Requirements (`infra/template.yaml`)
-- Add table `HandoverVault-Succession` (`PAY_PER_REQUEST`, `PK` String HASH, `SK` String RANGE).
+- Add stack-named SuccessionTable (PAY_PER_REQUEST, PK String HASH, SK String RANGE).
 - Add `SUCCESSION_TABLE: !Ref SuccessionTable` to `Globals.Function.Environment.Variables`.
-- Grant all 4 functions `DynamoDBReadPolicy` on `SuccessionTable` and `DynamoDBReadPolicy` on `HandoversTable`.
+- Grant all API functions Query on SuccessionTable. Only readiness, requirements and simulation run need Query on HandoversTable/index/OrganisationIndex. Context loads no handovers.
 
 ### Frontend Props (`frontend/src/features/`)
 - `KnowledgeDebtPanel`: `{ liveMode?, fetchReadiness?, fetchRequirements?, handovers?, onSelectHandover?, onCreateHandoverForRequirement?, modeLabel? }`
 - `GraduationSimulatorPanel`: `{ liveMode?, fetchContext?, runSimulation?, handovers?, onSelectHandover?, onCreateHandoverForRequirement?, modeLabel? }`
 
-### Remaining Dependencies on Ishan
-1. Add `backend/package.json` and `backend/tsconfig.json` (`dist/handlers/*.js` output).
-2. Add optional `requirement_ids?: string[]` support in `backend/src/types/handover.ts`, `validation.ts`, `createHandover.ts`, and `updateHandover.ts`.
+### F06C and F07 integration
+
+Use the four routes above with existing authenticated apiRequest and stable
+callbacks. Pass liveMode=true in production. Only the explicit local demo supplies
+fixture handovers. Live errors must remain visible. Populate production selections
+from context. Pass onSelectHandover(id) and onCreateHandoverForRequirement(departmentId,
+requirementId). Preserve requirement_ids through draft edits. Refresh both panels
+after saves, sharing and acknowledgement, allowing for eventual GSI propagation.
+
+- fetchReadiness() returns ReadinessReport. Both GETs accept optional departmentId.
+- fetchRequirements(departmentId?) unwraps requirements from
+  {organisation_id, organisation_name, requirements} into KnowledgeRequirementView[].
+- fetchContext() returns SimulatorContextResponse with organisation_id,
+  organisation_name, departments, processes and members. Members expose only
+  member_id, name, role_title, designation and department_id. Use a member_id for
+  recipient_user_ids. The server resolves a single mapped successor and persists
+  their subject. No directory email or Cognito subject is required by the selector.
+- runSimulation({departing_member_ids: string[], department_id?: string}) returns
+  SimulationResult. Keep role assignment risks separate from knowledge coverage.
+
+Add GetReadinessFunction, GetRequirementsFunction, GetSimulatorContextFunction and
+RunGraduationSimulationFunction in the route order above. Keep SenderIndex and
+StatusIndex. Add organisation_id (String HASH, no sort key) to HandoversTable's
+attribute definitions and OrganisationIndex. Use INCLUDE projection with status,
+acknowledged_at and requirement_ids. The two key attributes are automatic.
+All new and seeded handovers carry organisation_id. No Scan or API seed writes.
+
+Keep ApiUrl, UserPoolId, UserPoolClientId, AttachmentsBucketName and DeploymentRegion.
+Expose HandoversTableName and SuccessionTableName using Ref. Set AWS_REGION from
+DeploymentRegion and the two table variables from their respective outputs.
+Use an explicit seed identity with UpdateItem and PutItem on SuccessionTable,
+plus HandoversTable PutItem only for optional samples. No runtime seeding.
