@@ -67,15 +67,17 @@ foreach ($person in $emails.Keys) {
 }
 ```
 
-Verify the three bindings and table names against the approved stack. Grant the temporary seed role UpdateItem and PutItem on SuccessionTable and PutItem on HandoversTable only for approved samples. Review [transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html). Run once after explicit seed and sample approval. Omit --with-handovers for membership and requirements only.
+Verify the three bindings and table names against the approved stack. Grant the temporary seed role UpdateItem and PutItem on SuccessionTable and PutItem on HandoversTable only for approved samples. Review [transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html). Run once after explicit seed and sample approval. Omit `--with-handovers` for membership and requirements only.
 
 ```powershell
 $env:AWS_PROFILE = '<seed-profile>'
 $env:SEED_SAMPLE_HANDOVERS = 'false'
 npm.cmd --prefix backend run build
 if ($LASTEXITCODE) { throw 'Build failed' }
-node backend/dist/succession/seedCli.js --with-handovers
+node backend/dist/succession/seedCli.js
 ```
+
+The seed command above creates only the approved membership and requirement records. Add `--with-handovers` only when sample handovers have been separately approved and the operator intends to create them.
 
 ## Publish to the same branch
 
