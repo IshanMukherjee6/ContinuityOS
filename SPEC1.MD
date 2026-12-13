@@ -264,6 +264,12 @@ Ishan and Soumain must agree before implementation on:
 
 The readiness calculation belongs to Soumain. The core backend must expose reliable handover and acknowledgement data; AI output must never substitute for an actual acknowledgement.
 
+### Verified baseline for Soumain alignment (from `backend/src/types/handover.ts`)
+
+- `Handover` currently includes `handover_id`, `status` (`"Draft" | "Shared" | "Acknowledged" | "Archived"`), `sender_user_id`, `recipient_user_ids: string[]`, `acknowledged_at: string | null`, and `acknowledged_by?: string | null`.
+- `Handover` does not currently store `requirement_id` or `department_id`; under the proposed MVP mapping, Soumain's requirement record references `handover_id` and checks `status === "Acknowledged"` and `acknowledged_at !== null`.
+- Confirm with Soumain whether any optional `requirement_ids?: string[]` field on `Handover` is needed or whether the mapping lives solely in Soumain's succession store, and confirm which `HandoversTable` / `HANDOVERS_TABLE` fields and IAM read permissions his handlers need.
+
 ---
 
 ## 8. Task 4 — Fix attachment handling
@@ -292,6 +298,14 @@ Required behavior:
 - Do not mark an upload committed merely because the browser reports success.
 
 Publish the exact upload-initiation, upload-verification/commit, and download API contracts. Coordinate S3 permissions and bucket CORS requirements with Karan, who owns infra/template.yaml.
+
+### Verified attachment gaps (from `backend/src/handlers/attachments.ts` & `backend/src/lib/s3.ts`)
+
+- `backend/src/lib/s3.ts` already implements `headAttachmentObject(key)` (`HeadObjectCommand`), which is not yet wired into any handler.
+- `createAttachmentUploadHandler` currently writes `status: "Committed"` immediately when generating the presigned upload URL; it must write `status: "PendingUpload"` instead.
+- There is no upload-verification/commit handler yet (e.g., `commitAttachmentUploadHandler` on `POST /handovers/{handoverId}/attachments/{attachmentId}/commit`) to verify object existence, `contentLength`, and `contentType` via `headAttachmentObject` before transitioning to `Committed`.
+- `getAttachmentDownloadHandler` does not currently reject attachments whose `status !== "Committed"`.
+- `infra/template.yaml` `AttachmentsBucket` currently has no `CorsConfiguration` for browser `PUT` uploads, and the commit/download functions require `s3:HeadObject` / `S3ReadPolicy` + `DynamoDBCrudPolicy` on `AttachmentsTable` (coordinate with Karan).
 
 ---
 
@@ -418,6 +432,13 @@ Handle:
 
 If model invocation fails, preserve the user's answer and keep manual handover entry usable. Return a recoverable, non-sensitive error. Do not fabricate a successful model result.
 
+### Verified AI Exit Interview gaps (from `backend/src/handlers/aiExitInterview.ts` & `backend/src/lib/ai.ts`)
+
+- `aiExitInterview.ts` currently calls `assertCanReadHandover` instead of `assertCanEditHandover`; update it so only an authorized editor of a `Draft` handover can invoke Bedrock.
+- `ai.ts` (`invokeSummaryModel`) uses `BEDROCK_MODEL_ID` (default `anthropic.claude-3-haiku-20240307-v1:0`) and calls `JSON.parse(text)` directly without stripping markdown code fences or distinguishing invalid JSON output (`502 AI_INVALID_OUTPUT`) from provider unavailability (`503 AI_UNAVAILABLE`).
+- `docs/API_CONTRACT.md` currently states that callers need read access to `{handoverId}` and must be updated to reflect draft-editor authorization.
+- Live Bedrock model access, region, quota, and latency in the target AWS account remain unverified until AWS access is available.
+
 ---
 
 ## 10. Task 6 — Build the isolated AI Exit Interview frontend feature
@@ -450,6 +471,11 @@ Do not independently modify:
 - Shared routing or application shell
 
 Coordinate the component export, props, and central API method with Karan. Use existing installed frontend dependencies wherever possible. Do not create direct Bedrock calls or scattered direct fetch logic in the feature component; the central API client remains Karan's responsibility.
+
+### Verified Exit Interview module status & contract mismatch (from `frontend/src/features/exit-interview/`)
+
+- `frontend/src/features/exit-interview/ExitInterviewPanel.tsx` and `index.ts` already exist on `ISHAN` and export `ExitInterviewPanel` and its prop/type interfaces.
+- **Schema mismatch to fix:** `ExitInterviewPanel.tsx` currently uses snake_case request/response fields (`current_answer`, `finish_requested`, `next_question`, `knowledge_items`, `missing_requirements`, `source_answer_index`, `suggested_question`), whereas `backend/src/types/handover.ts`, `backend/src/lib/ai.ts`, `docs/API_CONTRACT.md`, and `frontend/src/api/client.ts` use camelCase (`currentAnswer`, `finishRequested`, `nextQuestion`, `knowledgeItems`, `missingRequirements`, `source_turn_index`, `suggested_follow_up`). Align `ExitInterviewPanel.tsx` with the canonical camelCase contract (or map cleanly at the integration boundary) before integration with Karan's `client.ts`.
 
 ---
 
@@ -490,6 +516,12 @@ Also publish:
 - Frontend feature export and integration instructions.
 
 Karan incorporates the required shared API client and SAM changes. Ishan must not independently edit those shared files.
+
+### Verified API contract & test status (from `docs/API_CONTRACT.md`)
+
+- `docs/API_CONTRACT.md` currently documents only `POST /handovers/{handoverId}/ai-interview` (and still lists read-access authorization instead of draft-editor authorization).
+- Core handover lifecycle, AI summary, attachment initiation/verification/download contracts, Lambda handler exports/paths, IAM/DynamoDB/S3/Bedrock requirements, and `ExitInterviewPanel` integration instructions remain to be published in `docs/API_CONTRACT.md` (or a coordinated contract doc).
+- No backend unit/integration test files exist yet, and `npm run build`, `npm run typecheck`, and `npm test` have not been executed yet because `backend/package.json` and `backend/tsconfig.json` are still missing.
 
 ---
 
