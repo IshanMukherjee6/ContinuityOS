@@ -1,3 +1,4 @@
+import { approvedContent } from "./approval";
 import React, { useState } from "react";
 
 export interface ExitInterviewRequirement {
@@ -143,21 +144,19 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
 
   const updateSuggestionContent = (id: string, content: string) => {
     setSuggestions((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, content } : s))
+      prev.map((s) => (s.id === id ? { ...s, content, reviewStatus: "pending" } : s))
     );
   };
 
   const handleApproveAllAccepted = () => {
-    const approved = suggestions
-      .filter((s) => s.reviewStatus === "accepted")
-      .map(({ id: _id, reviewStatus: _status, ...item }) => item);
-    onApproveKnowledge(approved, approveSummary ? response?.summary ?? "" : "");
+    const approved = approvedContent(suggestions, response?.summary ?? "", approveSummary);
+    onApproveKnowledge(approved.items, approved.summary);
   };
 
   return (
     <section aria-label="AI Exit Interview" className="exit-interview-panel">
       <header>
-        <h2>AI Exit Interview — {category}</h2>
+        <h3>{category}</h3>
         <p>
           AI-generated items are <strong>draft suggestions only</strong> until you review and
           approve them.
@@ -206,6 +205,7 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
         </div>
       )}
 
+      {response?.status === "ready_for_review" && <button type="button" className="quiet" onClick={onCancel}>Close interview</button>}
       {response && (
         <div className="exit-interview-results">
           {response.summary && (
@@ -260,7 +260,7 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
               ))}
               <button type="button" onClick={handleApproveAllAccepted}
                 disabled={loading || (!approveSummary && !suggestions.some(s => s.reviewStatus === "accepted"))}>
-                Save Approved Suggestions to Draft
+                Add approved suggestions to editor
               </button>
             </div>
           )}

@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react";
 import "./graduationSimulator.css";
-import { getLocalSimulatorContext, runLocalSimulation } from "./mockEngine";
 import type {
-  HandoverSummaryInput,
   SimulationRequest,
   SimulationResult,
   SimulatorContextResponse,
@@ -15,8 +13,6 @@ export interface GraduationSimulatorPanelProps {
   fetchContext?: () => Promise<SimulatorContextResponse>;
   /** Optional live API runner (`POST /simulator/run`). */
   runSimulation?: (request: SimulationRequest) => Promise<SimulationResult>;
-  /** Optional local handovers from DemoContext for offline simulation. */
-  handovers?: HandoverSummaryInput[];
   /** Navigate to an existing handover detail page to resolve risk. */
   onSelectHandover?: (handoverId: string) => void;
   /** Launch handover creation pre-linked to a missing dependency. */
@@ -34,7 +30,6 @@ export const GraduationSimulatorPanel: React.FC<
   liveMode = false,
   fetchContext,
   runSimulation,
-  handovers,
   onSelectHandover,
   onCreateHandoverForRequirement,
   modeLabel,
@@ -47,60 +42,34 @@ export const GraduationSimulatorPanel: React.FC<
   const [running, setRunning] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isLive = liveMode || Boolean(fetchContext && runSimulation);
-
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let active = true;
-    async function loadContext() {
+    async function load() {
       setLoading(true);
       setError(null);
-      if (isLive) {
-        if (!fetchContext || !runSimulation) {
-          if (active) {
-            setContext(null);
-            setError(
-              "Live Graduation Simulator endpoints are not configured. Fictional fixtures are disabled in production mode."
-            );
-            setLoading(false);
-          }
-          return;
+      try {
+        if (!fetchContext || !runSimulation) throw new Error("Simulator unavailable.");
+        const ctx = await fetchContext();
+        if (!ctx.members.length || !ctx.processes.length || !ctx.departments.length) {
+          throw new Error("Add members, departments and processes before running a simulation.");
         }
-        try {
-          const ctx = await fetchContext();
-          if (active) {
-            setContext(ctx);
-            setSelectedMemberIds(ctx.members.slice(0, 1).map(member => member.member_id));
-          }
-        } catch (err) {
-          if (active) {
-            setContext(null);
-            setError(
-              err instanceof Error
-                ? err.message
-                : "Failed to load simulator context."
-            );
-          }
-        } finally {
-          if (active) setLoading(false);
+        if (active) {
+          setContext(ctx);
+          setSelectedMemberIds([ctx.members[0].member_id]);
         }
-        return;
-      }
-
-      if (active) {
-        const local = getLocalSimulatorContext();
-        setContext(local);
-        setSelectedMemberIds(local.members.slice(0, 1).map(member => member.member_id));
-        setLoading(false);
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : "Failed to load the simulator.");
+      } finally {
+        if (active) setLoading(false);
       }
     }
-
-    void loadContext();
-    return () => {
-      active = false;
-    };
-  }, [isLive, fetchContext, runSimulation]);
+    void load();
+    return () => { active = false; };
+  }, [fetchContext, runSimulation, attempt]);
 
   function toggleMember(memberId: string) {
+    setResult(null);
     setSelectedMemberIds((prev) =>
       prev.includes(memberId)
         ? prev.filter((id) => id !== memberId)
@@ -117,13 +86,9 @@ export const GraduationSimulatorPanel: React.FC<
     };
 
     try {
-      if (runSimulation) {
-        const res = await runSimulation(req);
-        setResult(res);
-      } else {
-        if (isLive) throw new Error("Live simulation endpoint unavailable.");
-        setResult(runLocalSimulation(req, handovers));
-      }
+      setResult(null);
+      if (!runSimulation) throw new Error("Simulator unavailable.");
+      setResult(await runSimulation(req));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Simulation execution failed."
@@ -152,6 +117,7 @@ export const GraduationSimulatorPanel: React.FC<
     return (
       <section className="gs-card" role="alert">
         <p>{error ?? "Simulator context unavailable."}</p>
+        <button onClick={() => retry(n => n + 1)}>Retry</button>
       </section>
     );
   }
@@ -161,18 +127,13 @@ export const GraduationSimulatorPanel: React.FC<
       <div className="gs-header">
         <div>
           <p className="eyebrow">{context.organisation_name}</p>
-          <h2>Graduation Impact Simulator</h2>
+          <h1>Graduation Impact Simulator</h1>
           <p>
-            Deterministic scenario analysis over stored operational processes,
-            knowledge dependencies, and successor assignments. Read-only: does
-            not modify handover records.
+            Select departing members to see which processes and responsibilities are at risk. No records will change.
           </p>
         </div>
         <span className="gs-mode-pill">
-          {modeLabel ??
-            (isLive
-              ? "Live Backend Simulation"
-              : "Fictional Local Simulation Fixtures")}
+          {modeLabel ?? (liveMode ? "Live" : "Local demo")}
         </span>
       </div>
 
@@ -199,6 +160,7 @@ export const GraduationSimulatorPanel: React.FC<
                 >
                   <input
                     type="checkbox"
+                    disabled={running}
                     checked={checked}
                     onChange={() => toggleMember(m.member_id)}
                   />
@@ -218,7 +180,7 @@ export const GraduationSimulatorPanel: React.FC<
             <select
               aria-label="Department Scope"
               value={departmentId}
-              onChange={(e) => setDepartmentId(e.target.value)}
+              disabled={running} onChange={e => { setResult(null); setDepartmentId(e.target.value); }}
             >
               <option value="">Entire Organisation</option>
               {context.departments.map((d) => (
@@ -233,7 +195,7 @@ export const GraduationSimulatorPanel: React.FC<
             {running ? "Running Simulation..." : "Run Simulation"}
           </button>
 
-          <button type="button" className="quiet" onClick={handleReset}>
+          <button type="button" className="quiet" disabled={running} onClick={handleReset}>
             Reset Scenario
           </button>
         </div>
@@ -328,7 +290,7 @@ export const GraduationSimulatorPanel: React.FC<
                     <ul className="gs-reasons">
                       {proc.reasons.map((reason, idx) => (
                         <li key={`${proc.process_id}-reason-${idx}`}>
-                          <strong>[{reason.code}]</strong> {reason.explanation}
+                          <strong>[{reason.code.replaceAll("_", " ")}]</strong> {reason.explanation}
                         </li>
                       ))}
                     </ul>
@@ -388,6 +350,8 @@ export const GraduationSimulatorPanel: React.FC<
                   <li key={dep.requirement_id}>
                     <strong>{dep.title}</strong> ({dep.department_name} &middot;{" "}
                     {dep.weight} pts) — Status: <strong>{dep.status}</strong>
+                    {dep.status === "Missing" && <button className="quiet" onClick={() =>
+                      onCreateHandoverForRequirement?.(dep.department_id, dep.requirement_id)}>Create handover</button>}
                   </li>
                 ))}
               </ul>

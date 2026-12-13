@@ -1,3 +1,4 @@
+import type { ReadinessReport } from "../features/knowledge-debt/types";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Handover } from "../../../backend/src/types/handover";
@@ -89,6 +90,7 @@ export function DashboardPage({ overview, unavailableReason, onCreateNew, onSele
               ))}
             </section>
           )}
+          {overview && <IntelligenceSummary />}
           <section className="panel vault" aria-label="Handover list">
             {overview && <header className="panel-head">
               <h2>{recent ? "Recent handovers" : "Matching handovers"}</h2>
@@ -155,4 +157,31 @@ export function DashboardPage({ overview, unavailableReason, onCreateNew, onSele
       )}
     </main>
   );
+}
+
+function IntelligenceSummary() {
+  const { intelligence, demo } = useWorkspace();
+  const [report, setReport] = useState<ReadinessReport>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    intelligence.fetchReadiness().then(value => {
+      if (active) setReport(value);
+    }).catch(() => { if (active) setError("Readiness unavailable. Open Knowledge Debt to retry."); });
+    return () => { active = false; };
+  }, [intelligence]);
+  return <section className="panel intelligence-summary" aria-label="Succession overview">
+    <div>
+      <h2><Icon name="chart" />Succession readiness{demo && <small>Fictional demo</small>}</h2>
+      {error ? <p role="alert">{error}</p> : !report ? <p role="status">Loading readiness...</p>
+        : !report.configured ? <p>No knowledge requirements configured.</p>
+        : <div className="scores">
+          <span><strong>{report.overall_readiness}%</strong> ready</span>
+          <span><strong>{report.knowledge_debt}%</strong> Knowledge Debt</span>
+          <span><strong>{report.missing_critical_requirements.length}</strong> critical gaps</span>
+        </div>}
+    </div>
+    <div><Link to="/knowledge-debt">Review knowledge gaps <Icon name="chevron" /></Link>
+      <Link to="/simulator">Simulate departures <Icon name="chevron" /></Link></div>
+  </section>;
 }

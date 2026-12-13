@@ -1,5 +1,8 @@
 import type { ActivityEvent, HandoverDetailResponse } from "../../../backend/src/types/handover";
 import type { HandoverApi } from "../api/workflow";
+import { buildLocalFixtureReadiness } from "../features/knowledge-debt/mockData.ts";
+import { getLocalSimulatorContext, runLocalSimulation } from "../features/graduation-simulator/mockEngine.ts";
+import type { SimulationRequest } from "../features/graduation-simulator/types";
 import { members, seedRecords } from "./fixtures.ts";
 
 export const sessionKey = "continuityos.demo.v1.member";
@@ -16,6 +19,7 @@ function validRecord({ handover: h, activity, attachments }: RecordDetail) {
     && ["Draft", "Shared", "Acknowledged", "Archived"].includes(h.status)
     && date(h.created_at) && date(h.updated_at)
     && (h.shared_at === null || date(h.shared_at)) && (h.acknowledged_at === null || date(h.acknowledged_at))
+    && (h.requirement_ids === undefined || strings(h.requirement_ids))
     && strings(h.completed_work) && strings(h.blockers) && strings(h.decisions)
     && (!h.category || typeof h.category === "string") && (!h.priority || typeof h.priority === "string")
     && Array.isArray(h.pending_tasks) && h.pending_tasks.every(t =>
@@ -86,6 +90,21 @@ export function createDemo(storage: Store) {
     return h;
   }
 
+  function summaries() {
+    requireUser();
+    return read().map(({ handover: { handover_id, status, acknowledged_at, requirement_ids } }) =>
+      ({ handover_id, status, acknowledged_at, requirement_ids }));
+  }
+
+  const intelligence = {
+    async fetchContext() { requireUser(); return getLocalSimulatorContext(); },
+    async fetchReadiness() { return buildLocalFixtureReadiness(summaries()).report; },
+    async fetchRequirements(departmentId?: string) {
+      return buildLocalFixtureReadiness(summaries()).requirements.filter(r => !departmentId || r.department_id === departmentId);
+    },
+    async runSimulation(request: SimulationRequest) { return runLocalSimulation(request, summaries()); },
+  };
+
   const api: HandoverApi = {
     async fetchHandovers(role) {
       const actor = requireUser();
@@ -117,6 +136,13 @@ export function createDemo(storage: Store) {
         throw new Error("This draft changed. Copy your edits and reopen the latest version.");
       }
       if (input.recipient_user_ids?.some(user => !member(user))) throw new Error("Choose a valid demo recipient.");
+      if (input.requirement_ids !== undefined) {
+        const valid = new Set(buildLocalFixtureReadiness([]).requirements.map(r => r.requirement_id));
+        if (input.requirement_ids.length > 50 || input.requirement_ids.some(id => !valid.has(id))) {
+          throw new Error("Choose a valid knowledge requirement.");
+        }
+        h.requirement_ids = [...new Set(input.requirement_ids)];
+      }
       const fields = ["title", "description", "category", "priority", "recipient_user_ids", "context",
         "completed_work", "pending_tasks", "blockers", "decisions", "references"] as const;
       for (const field of fields) {
@@ -134,7 +160,7 @@ export function createDemo(storage: Store) {
       if (h.status === "Shared" && JSON.stringify(recipients) === JSON.stringify(h.recipient_user_ids)) return h;
       if (h.status !== "Draft") throw new Error("Only drafts can be shared.");
       if (!h.title.trim()) throw new Error("Enter a title before sharing.");
-      if (!recipients.length || recipients.some(id => !member(id)) || recipients.every(id => id === actor)) {
+      if (recipients.length !== 1 || recipients.some(id => !member(id)) || recipients.every(id => id === actor)) {
         throw new Error("Choose another society member as the recipient.");
       }
       if (!h.context.trim() && !h.pending_tasks.length) throw new Error("Add context or a pending task before sharing.");
@@ -157,7 +183,7 @@ export function createDemo(storage: Store) {
   };
 
   return {
-    api, members, current, sessionKey, recordsKey,
+    api, intelligence, members, current, sessionKey, recordsKey,
     organisation: "Aster Robotics Society",
     select(id: string | null) {
       if (id === null) storage.removeItem(sessionKey);

@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useWorkspace } from "../api/workspace";
-import { Avatar, Brand, DemoBanner, Icon, type IconName } from "./Elements";
-
-// Assign a path only when the corresponding module is ready to mount.
-const intelligence: { label: string; icon: IconName; path?: string }[] = [
-  { label: "Knowledge Debt", icon: "chart" },
-  { label: "Graduation Impact Simulator", icon: "graduation" },
-  { label: "AI Exit Interview", icon: "mic" },
-];
+import { Avatar, Brand, DemoBanner, Icon } from "./Elements";
 
 interface ShellProps {
   children: ReactNode;
@@ -50,11 +43,8 @@ export function AppShell({ children, onSelect, onReset }: ShellProps) {
           <NavLink to="/" end><Icon name="overview" />Overview</NavLink>
           <NavLink to="/handovers"><Icon name="folder" />Handovers</NavLink>
           <h2>Intelligence</h2>
-          {intelligence.map(item => item.path
-            ? <NavLink key={item.label} to={item.path}><Icon name={item.icon} />{item.label}</NavLink>
-            : <span className="upcoming" key={item.label} aria-disabled="true">
-                <Icon name={item.icon} /><span>{item.label}</span><small>Planned</small>
-              </span>)}
+          <NavLink to="/knowledge-debt"><Icon name="chart" />Knowledge Debt</NavLink>
+          <NavLink to="/simulator"><Icon name="graduation" />Graduation Impact Simulator</NavLink>
         </nav>
         <div className="side-bottom">
           <p>People graduate.<br />Knowledge shouldn't.</p>

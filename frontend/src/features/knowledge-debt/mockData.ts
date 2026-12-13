@@ -174,7 +174,8 @@ export function buildLocalFixtureReadiness(
     (req) => {
       const candidates: HandoverSummaryInput[] = [];
       if (req.handover_id && byId.has(req.handover_id)) {
-        candidates.push(byId.get(req.handover_id)!);
+        const linked = byId.get(req.handover_id)!;
+        if (!linked.requirement_ids || linked.requirement_ids.includes(req.requirement_id)) candidates.push(linked);
       }
       for (const h of handovers) {
         if (
@@ -187,7 +188,7 @@ export function buildLocalFixtureReadiness(
 
       let status: RequirementLifecycleStatus = "Missing";
       let acknowledged = false;
-      let resolvedId = req.handover_id;
+      let resolvedId: string | null = null;
 
       for (const c of candidates) {
         const ack =

@@ -1,4 +1,4 @@
-import { buildLocalFixtureReadiness } from "../knowledge-debt/mockData";
+import { buildLocalFixtureReadiness } from "../knowledge-debt/mockData.ts";
 import type {
   HandoverSummaryInput,
   KnowledgeRequirementView,
@@ -264,7 +264,7 @@ export function runLocalSimulation(
       }
     }
 
-    if (!hasPreMissing && (!ownerDeparting || proc.assigned_successor_id)) {
+    if (!hasPreMissing) {
       currentHealthy += 1;
     }
 

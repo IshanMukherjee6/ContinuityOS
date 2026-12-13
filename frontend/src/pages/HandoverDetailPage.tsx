@@ -1,8 +1,11 @@
+import { Link } from "react-router-dom";
 import React, { useEffect, useState } from "react";
 import type {
   AiSummaryOutput,
   HandoverDetailResponse,
 } from "../../../backend/src/types/handover";
+import { Attachments } from "../components/Attachments";
+import { editableDraft } from "../api/workflow";
 import { useWorkspace } from "../api/workspace";
 import { HandoverFormPage } from "./HandoverFormPage";
 import { Icon, StatusBadge } from "../components/Elements";
@@ -56,7 +59,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
     setError(null);
     try {
       await api.acknowledgeHandover(handoverId);
-      setFeedback("Receipt acknowledged.");
+      setFeedback("Receipt acknowledged. Reopen Knowledge Debt to see updated coverage.");
       setRevision(n => n + 1);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to acknowledge.");
@@ -85,7 +88,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
 
   const { handover, attachments, activity } = detail;
   const isRecipient = handover.recipient_user_ids.includes(currentUserId);
-  const editable = handover.status === "Draft" && handover.sender_user_id === currentUserId;
+  const editable = editableDraft(handover, currentUserId);
 
   if (editing && editable) return (
     <HandoverFormPage initialHandover={handover}
@@ -127,6 +130,10 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
         )}
       </header>
 
+      {handover.status === "Acknowledged" && <p className="after-transfer">
+        <Link to="/knowledge-debt">View updated Knowledge Debt</Link>
+        <Link to="/simulator">Rerun simulator</Link>
+      </p>}
       <div className="detail-layout">
         <div>
           <div className="panel sections">
@@ -167,11 +174,17 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
               <h2>References</h2>
               <ul>{handover.references.map((r, i) => <li key={i}>{r.label} · {r.url}</li>)}</ul>
             </section>}
-            {(!demo || attachments.length > 0) && <section>
-              <h2>Attachments ({attachments.length})</h2>
-              <ul>{attachments.map(a => <li key={a.attachment_id}>{a.file_name} ({a.size_bytes} bytes)</li>)}</ul>
+            {!!handover.requirement_ids?.length && <section>
+              <h2>Linked requirements</h2>
+              <ul>{handover.requirement_ids.map(id => <li key={id}>{id}</li>)}</ul>
             </section>}
+            {demo ? <section><h2>Attachments</h2>
+              <p>File transfers are unavailable in the local demo.</p>
+              {editable && <p>AI Exit Interview is also unavailable here. Edit the draft to add notes manually.</p>}
+            </section> : <Attachments files={attachments} id={handoverId} editable={editable}
+              onVerified={() => { setFeedback("Attachment verified."); setRevision(n => n + 1); }} />}
           </div>
+          {!demo && editable && <p>Choose Edit draft to start an AI Exit Interview.</p>}
           {!demo && <AiSuggestionsPanel handoverId={handover.handover_id} onAccept={setAcceptedAi} />}
           {acceptedAi && <section className="panel fields">
             <h2>Confirmed AI summary</h2><p>{acceptedAi.summary}</p>

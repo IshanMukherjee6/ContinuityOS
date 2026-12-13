@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react";
 import "./knowledgeDebt.css";
-import { buildLocalFixtureReadiness } from "./mockData";
 import type {
-  HandoverSummaryInput,
   KnowledgeRequirementView,
   ReadinessReport,
   RiskLevel,
@@ -17,8 +15,6 @@ export interface KnowledgeDebtPanelProps {
   fetchRequirements?: (
     departmentId?: string
   ) => Promise<KnowledgeRequirementView[]>;
-  /** Optional local handovers from DemoContext for deterministic local scoring. */
-  handovers?: HandoverSummaryInput[];
   /** Navigate to an existing handover detail page. */
   onSelectHandover?: (handoverId: string) => void;
   /** Launch handover creation pre-linked to a missing requirement. */
@@ -42,7 +38,6 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
   liveMode = false,
   fetchReadiness,
   fetchRequirements,
-  handovers,
   onSelectHandover,
   onCreateHandoverForRequirement,
   modeLabel,
@@ -55,62 +50,28 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const isLive = liveMode || Boolean(fetchReadiness);
-
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let active = true;
-
     async function load() {
       setLoading(true);
       setError(null);
-      if (isLive) {
-        if (!fetchReadiness) {
-          if (active) {
-            setReport(null);
-            setError(
-              "Live Knowledge Debt endpoint is not configured. Fictional fixtures are disabled in production mode."
-            );
-            setLoading(false);
-          }
-          return;
+      try {
+        if (!fetchReadiness || !fetchRequirements) throw new Error("Knowledge services unavailable.");
+        const [rep, reqs] = await Promise.all([fetchReadiness(), fetchRequirements()]);
+        if (active) {
+          setReport(rep);
+          setRequirements(reqs);
         }
-        try {
-          const [rep, reqs] = await Promise.all([
-            fetchReadiness(),
-            fetchRequirements ? fetchRequirements() : Promise.resolve([]),
-          ]);
-          if (active) {
-            setReport(rep);
-            setRequirements(reqs);
-          }
-        } catch (err) {
-          if (active) {
-            setReport(null);
-            setError(
-              err instanceof Error
-                ? err.message
-                : "Failed to load Knowledge Debt report."
-            );
-          }
-        } finally {
-          if (active) setLoading(false);
-        }
-        return;
-      }
-
-      const local = buildLocalFixtureReadiness(handovers);
-      if (active) {
-        setReport(local.report);
-        setRequirements(local.requirements);
-        setLoading(false);
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : "Failed to load Knowledge Debt.");
+      } finally {
+        if (active) setLoading(false);
       }
     }
-
     void load();
-    return () => {
-      active = false;
-    };
-  }, [isLive, fetchReadiness, fetchRequirements, handovers]);
+    return () => { active = false; };
+  }, [fetchReadiness, fetchRequirements, attempt]);
 
   if (loading) {
     return (
@@ -124,6 +85,7 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
     return (
       <section className="kd-card" role="alert">
         <p>{error ?? "Knowledge Debt report unavailable."}</p>
+        <button onClick={() => retry(n => n + 1)}>Retry</button>
       </section>
     );
   }
@@ -137,20 +99,20 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
       <div className="kd-header">
         <div>
           <p className="eyebrow">{report.organisation_name}</p>
-          <h2>Knowledge Debt &amp; Succession Readiness</h2>
+          <h1>Knowledge Debt</h1>
           <p>
-            Deterministic measurement of required institutional knowledge backed
-            by successor acknowledgements.
+            Knowledge counts towards readiness when a successor acknowledges the transfer.
           </p>
         </div>
         <span className="kd-mode-pill">
-          {modeLabel ??
-            (isLive
-              ? "Live Backend Calculation"
-              : "Fictional Local Fixtures (Aster Robotics Society)")}
+          {modeLabel ?? (liveMode ? "Live" : "Local demo")}
         </span>
       </div>
 
+      <div className="refresh-row">
+        <button className="secondary" onClick={() => retry(n => n + 1)}>Refresh data</button>
+      </div>
+      {!report.configured && <p className="notice">No weighted requirements are configured for this organisation.</p>}
       {/* KPI Summary */}
       <div className="kd-kpi-grid">
         <div className="kd-card">
@@ -233,7 +195,7 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
       <div className="kd-card">
         <h3>Critical Knowledge Gaps</h3>
         {report.missing_critical_requirements.length === 0 ? (
-          <p>All critical operational requirements are acknowledged.</p>
+          <p>{report.configured ? "All critical requirements are acknowledged." : "No critical requirements configured."}</p>
         ) : (
           <ul className="kd-critical-list">
             {report.missing_critical_requirements.map((req) => (
@@ -273,6 +235,16 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
         )}
       </div>
 
+      {report.recommended_next_actions.length > 0 && <div className="kd-card">
+        <h3>Recommended actions</h3>
+        <ul className="kd-critical-list">{report.recommended_next_actions.map(action =>
+          <li key={action.action_id} className="kd-critical-item">
+            <div><strong>{action.title}</strong><small>{action.description}</small></div>
+            {action.handover_id ? <button className="quiet" onClick={() => onSelectHandover?.(action.handover_id!)}>Review</button>
+              : action.requirement_id && <button className="quiet" onClick={() =>
+                onCreateHandoverForRequirement?.(action.department_id, action.requirement_id!)}>Create handover</button>}
+          </li>)}</ul>
+      </div>}
       {/* Required Knowledge Table */}
       {requirements.length > 0 && (
         <div className="kd-card">
@@ -292,7 +264,7 @@ export const KnowledgeDebtPanel: React.FC<KnowledgeDebtPanelProps> = ({
             </select>
           </div>
 
-          <div className="kd-table-wrap">
+          <div className="kd-table-wrap" tabIndex={0} role="region" aria-label="Knowledge checklist">
             <table className="kd-table">
               <thead>
                 <tr>

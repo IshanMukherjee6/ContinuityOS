@@ -1,10 +1,12 @@
 import type {
-  AiSummaryOutput,
+  AiSummaryOutput, AiExitInterviewRequest, AiExitInterviewResponse, Attachment, CreateAttachmentInput,
   ValidationError,
   CreateOrUpdateHandoverInput,
   Handover,
   HandoverDetailResponse,
 } from "../../../backend/src/types/handover";
+import type { KnowledgeRequirementView, ReadinessReport } from "../features/knowledge-debt/types";
+import type { SimulationRequest, SimulationResult, SimulatorContextResponse } from "../features/graduation-simulator/types";
 import { cognito } from "../auth/cognito.ts";
 import { liveConfig, type LiveConfig } from "../auth/config.ts";
 
@@ -137,3 +139,44 @@ export async function requestAiSummary(
     method: "POST",
   });
 }
+
+export function featureApi(request: typeof apiRequest) {
+  const filter = (id?: string) => id ? "?departmentId=" + encodeURIComponent(id) : "";
+  const path = (id: string) => "/handovers/" + encodeURIComponent(id);
+  const attachment = (id: string, file: string) => path(id) + "/attachments/" + encodeURIComponent(file);
+  const post = (body?: unknown) => ({ method: "POST", body: JSON.stringify(body) });
+  return {
+    fetchReadiness: (departmentId?: string) => request<ReadinessReport>("/readiness" + filter(departmentId)),
+    async fetchRequirements(departmentId?: string) {
+      const result = await request<{ requirements: KnowledgeRequirementView[] }>("/requirements" + filter(departmentId));
+      if (!Array.isArray(result?.requirements)) throw new Error("Invalid knowledge requirements response.");
+      return result.requirements;
+    },
+    fetchContext: () => request<SimulatorContextResponse>("/simulator/context"),
+    runSimulation: (input: SimulationRequest) => request<SimulationResult>("/simulator/run", post(input)),
+    async submitAiExitInterviewTurn(id: string, input: AiExitInterviewRequest) {
+      const result = await request<AiExitInterviewResponse>(path(id) + "/ai-interview", post(input));
+      if (!result || !["continue", "ready_for_review"].includes(result.status) ||
+          typeof result.summary !== "string" || !(result.nextQuestion === null || typeof result.nextQuestion === "string") ||
+          !Array.isArray(result.knowledgeItems) || !result.knowledgeItems.every(item =>
+            typeof item?.title === "string" && typeof item.content === "string" &&
+            (item.requirement_id === null || input.requirements.some(r => r.requirement_id === item.requirement_id))) ||
+          !Array.isArray(result.missingRequirements) || !result.missingRequirements.every(item =>
+            typeof item?.reason === "string" && typeof item.requirement_id === "string")) {
+        throw new Error("Invalid interview response. Continue editing manually.");
+      }
+      return result;
+    },
+    createAttachmentUpload: (id: string, input: CreateAttachmentInput) =>
+      request<{ attachment: Attachment; upload_url: string }>(path(id) + "/attachments", post(input)),
+    verifyAttachmentUpload: (id: string, file: string) =>
+      request<{ attachment: Attachment }>(attachment(id, file) + "/verify", post()),
+    getAttachmentDownload: (id: string, file: string) =>
+      request<{ attachment: Attachment; download_url: string }>(attachment(id, file)),
+  };
+}
+
+export const {
+  fetchReadiness, fetchRequirements, fetchContext, runSimulation, submitAiExitInterviewTurn,
+  createAttachmentUpload, verifyAttachmentUpload, getAttachmentDownload,
+} = featureApi(apiRequest);

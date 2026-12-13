@@ -221,7 +221,7 @@ test("production routes with no session render no private shell, including deep 
     assert.match(render("/"), /Checking your session/);
     await cognito.start();
     assert.equal(cognito.getSnapshot().status, "guest");
-    for (const path of ["/", "/handovers", "/handovers/new", "/handovers/test"]) {
+    for (const path of ["/", "/handovers", "/handovers/new", "/handovers/test", "/knowledge-debt", "/simulator"]) {
       assert.equal(render(path), "");
     }
     assert.match(render("/sign-in"), /Live sign-in is unavailable/);

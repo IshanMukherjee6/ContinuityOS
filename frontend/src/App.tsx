@@ -1,10 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppShell } from "./components/AppShell";
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { intelligenceMode } from "./api/workflow";
 import { IdentityContext, useWorkspace } from "./api/workspace";
 import { cognito, type Identity } from "./auth/cognito";
 import { liveConfig } from "./auth/config";
 import type { Demo } from "./mocks/adapter";
+import { KnowledgeDebtPanel } from "./features/knowledge-debt";
+import { GraduationSimulatorPanel } from "./features/graduation-simulator";
 import { DashboardPage } from "./pages/DashboardPage";
 import { HandoverDetailPage } from "./pages/HandoverDetailPage";
 import { HandoverFormPage } from "./pages/HandoverFormPage";
@@ -20,7 +23,7 @@ function DetailRoute({ userId }: { userId: string }) {
       key={handoverId}
       handoverId={handoverId}
       currentUserId={userId}
-      onBack={() => navigate(location.state?.from === "/handovers" ? "/handovers" : "/")}
+      onBack={() => navigate(["/handovers", "/knowledge-debt", "/simulator"].includes(location.state?.from) ? location.state.from : "/")}
     />
   );
 }
@@ -113,7 +116,14 @@ interface WorkspaceProps {
 function Workspace({ identity, onSelect, sessionError }: WorkspaceProps) {
   const { demo } = useWorkspace();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const { intelligence } = useWorkspace();
+  const featureProps = {
+    ...intelligenceMode(!!demo),
+    onSelectHandover: (id: string) => navigate("/handovers/" + encodeURIComponent(id), { state: { from: pathname } }),
+    onCreateHandoverForRequirement: (departmentId: string, requirementId: string) =>
+      navigate("/handovers/new", { state: { from: pathname, departmentId, requirementId } }),
+  };
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [revision, setRevision] = useState(0);
@@ -154,9 +164,18 @@ function Workspace({ identity, onSelect, sessionError }: WorkspaceProps) {
         <Routes>
           <Route path="/" element={list(true)} />
           <Route path="/handovers" element={list(false)} />
+          <Route path="/knowledge-debt" element={<main>
+            <KnowledgeDebtPanel {...featureProps} fetchReadiness={intelligence.fetchReadiness}
+              fetchRequirements={intelligence.fetchRequirements} />
+          </main>} />
+          <Route path="/simulator" element={<main>
+            <GraduationSimulatorPanel {...featureProps} fetchContext={intelligence.fetchContext}
+              runSimulation={intelligence.runSimulation} />
+          </main>} />
           <Route path="/handovers/new" element={
             <HandoverFormPage
-              onCancel={() => navigate("/handovers")}
+              requirementId={state?.requirementId} departmentId={state?.departmentId}
+              onCancel={() => navigate(["/knowledge-debt", "/simulator"].includes(state?.from) ? state.from : "/handovers")}
               onSaved={h => {
                 setMessage(h.status === "Shared" ? "Handover shared." : "Draft saved.");
                 navigate("/handovers/" + encodeURIComponent(h.handover_id), {

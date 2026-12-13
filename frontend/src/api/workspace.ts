@@ -13,6 +13,7 @@ export function useWorkspace() {
     demo,
     identity,
     api: demo?.api ?? client,
-    displayName: (id: string) => identity?.id === id ? identity.name : demo?.members.find(m => m.id === id)?.name ?? id,
+    intelligence: demo?.intelligence ?? client,
+    displayName: (id: string) => identity?.id === id ? identity.name : demo?.members.find(m => m.id === id)?.name ?? "Society member",
   };
 }
