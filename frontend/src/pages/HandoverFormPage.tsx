@@ -133,8 +133,8 @@ export const HandoverFormPage: React.FC<HandoverFormPageProps> = ({
               </select>
             </label>
           </div>
-          {loading && <p role="status">Loading members and requirements...</p>}
-          {loadError && <div role="alert">{loadError} <button type="button" className="secondary" onClick={() => retry(n => n + 1)}>Retry</button></div>}
+          {loading && <div className="loading-panel" role="status" aria-busy="true"><div className="loading-bar" aria-hidden="true" /><p>Loading members and requirements...</p></div>}
+          {loadError && <div role="alert" className="after-transfer"><span>{loadError}</span> <button type="button" className="secondary kd-btn-sm" onClick={() => retry(n => n + 1)}>Retry</button></div>}
           <label>Category<input maxLength={128} value={category} onChange={e => setCategory(e.target.value)} placeholder="Department or role" /></label>
           <label>Linked knowledge requirements
             <select value="" disabled={loading || !requirements.length} onChange={e => setLinks([...(links ?? []), e.target.value])}>

@@ -63,9 +63,22 @@ export function Attachments({ id, files, editable, onVerified }: Props) {
 
   return <section className="files">
     <h2>Attachments ({visible.length})</h2>
-    {visible.map(item => <button type="button" className="quiet" key={item.attachment_id}
-      disabled={!!busy} onClick={() => download(item)}>Download {item.file_name}</button>)}
-    {editable && <>
+    {visible.length === 0 && !editable && <p>No verified attachments.</p>}
+    {visible.length > 0 && (
+      <div className="files-list">
+        {visible.map(item => (
+          <div className="file-row" key={item.attachment_id}>
+            <div>
+              <strong>{item.file_name}</strong>
+              <div><span className="badge" data-status="Acknowledged">Verified</span></div>
+            </div>
+            <button type="button" className="secondary kd-btn-sm"
+              disabled={!!busy} onClick={() => download(item)}>Download {item.file_name}</button>
+          </div>
+        ))}
+      </div>
+    )}
+    {editable && <div className="file-upload-box">
       <label>Attach a file
         <input type="file" accept={fileTypes.join(",")} disabled={!!busy} onChange={e => {
           const selected = e.target.files?.[0];
@@ -78,11 +91,11 @@ export function Attachments({ id, files, editable, onVerified }: Props) {
         }} />
       </label>
       <small>PDF, TXT, Markdown, CSV, JSON, PNG, JPEG, WebP, DOCX or XLSX. Maximum 10 MiB.</small>
-      <button className="secondary" disabled={!file || !!busy} onClick={upload}>
+      <button type="button" className="secondary" disabled={!file || !!busy} onClick={upload}>
         {pending ? "Retry verification" : "Upload and verify"}
       </button>
-    </>}
-    {busy && <p role="status">{busy}</p>}
+    </div>}
+    {busy && <p className="notice" role="status">{busy}</p>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }
