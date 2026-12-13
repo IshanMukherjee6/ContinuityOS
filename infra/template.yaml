@@ -15,6 +15,8 @@ Parameters:
       - ''
       - http://localhost:5173
       - http://127.0.0.1:5173
+      - http://127.0.0.1:5174
+      - http://localhost:5174
   BedrockModelId:
     Type: String
     Description: Approved regional Anthropic Messages foundation model ID. Leave empty to withhold invocation permissions.
@@ -37,8 +39,7 @@ Globals:
     Environment:
       Variables:
         HANDOVERS_TABLE: !Ref HandoversTable
-        ATTACHMENTS_TABLE: !Ref AttachmentsTable
-        ACTIVITY_TABLE: !Ref ActivityTable
+        SUCCESSION_TABLE: !Ref SuccessionTable
 
 Resources:
   FunctionLogs:
@@ -84,6 +85,9 @@ Resources:
         ThrottlingRateLimit: 5
         ThrottlingBurstLimit: 10
       RouteSettings:
+        'POST /handovers/{handoverId}/ai-interview':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 2
         'POST /handovers/{handoverId}/ai-summary':
           ThrottlingRateLimit: 1
           ThrottlingBurstLimit: 2
@@ -112,6 +116,21 @@ Resources:
               audience:
                 - !Ref UserPoolClient
 
+  SuccessionTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+
   HandoversTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -122,6 +141,8 @@ Resources:
         - AttributeName: sender_user_id
           AttributeType: S
         - AttributeName: status
+          AttributeType: S
+        - AttributeName: organisation_id
           AttributeType: S
       KeySchema:
         - AttributeName: handover_id
@@ -139,6 +160,13 @@ Resources:
               KeyType: HASH
           Projection:
             ProjectionType: ALL
+        - IndexName: OrganisationIndex
+          KeySchema:
+            - AttributeName: organisation_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [status, acknowledged_at, requirement_ids]
 
   AttachmentsTable:
     Type: AWS::DynamoDB::Table
@@ -173,6 +201,8 @@ Resources:
   AttachmentsBucket:
     Type: AWS::S3::Bucket
     Properties:
+      VersioningConfiguration:
+        Status: Enabled
       OwnershipControls:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced
@@ -181,7 +211,7 @@ Resources:
           - AllowedOrigins:
               - !Ref FrontendOrigin
               - !If [IncludeDevelopmentOrigin, !Ref DevelopmentOrigin, !Ref 'AWS::NoValue']
-            AllowedMethods: [PUT, GET, HEAD]
+            AllowedMethods: [PUT, GET]
             AllowedHeaders: [Content-Type]
             MaxAge: 300
       PublicAccessBlockConfiguration:
@@ -215,11 +245,20 @@ Resources:
 
   CreateHandoverFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/createHandover.createHandoverHandler
+      Environment:
+        Variables:
+          ACTIVITY_TABLE: !Ref ActivityTable
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: dynamodb:PutItem
               Resource:
@@ -235,11 +274,17 @@ Resources:
 
   ListHandoversFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/listHandovers.listHandoversHandler
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: dynamodb:Query
               Resource:
@@ -255,11 +300,21 @@ Resources:
 
   GetHandoverFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/getHandover.getHandoverHandler
+      Environment:
+        Variables:
+          ATTACHMENTS_TABLE: !Ref AttachmentsTable
+          ACTIVITY_TABLE: !Ref ActivityTable
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: dynamodb:GetItem
               Resource: !GetAtt HandoversTable.Arn
@@ -278,11 +333,20 @@ Resources:
 
   UpdateHandoverFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/updateHandover.updateHandoverHandler
+      Environment:
+        Variables:
+          ACTIVITY_TABLE: !Ref ActivityTable
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:UpdateItem]
               Resource: !GetAtt HandoversTable.Arn
@@ -299,11 +363,20 @@ Resources:
 
   ShareHandoverFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/shareHandover.shareHandoverHandler
+      Environment:
+        Variables:
+          ACTIVITY_TABLE: !Ref ActivityTable
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:UpdateItem]
               Resource: !GetAtt HandoversTable.Arn
@@ -320,11 +393,20 @@ Resources:
 
   AcknowledgeHandoverFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/acknowledgeHandover.acknowledgeHandoverHandler
+      Environment:
+        Variables:
+          ACTIVITY_TABLE: !Ref ActivityTable
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:UpdateItem]
               Resource: !GetAtt HandoversTable.Arn
@@ -341,11 +423,20 @@ Resources:
 
   ArchiveHandoverFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/archiveHandover.archiveHandoverHandler
+      Environment:
+        Variables:
+          ACTIVITY_TABLE: !Ref ActivityTable
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:UpdateItem]
               Resource: !GetAtt HandoversTable.Arn
@@ -362,22 +453,27 @@ Resources:
 
   CreateAttachmentUploadFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/attachments.createAttachmentUploadHandler
       Environment:
         Variables:
+          ATTACHMENTS_TABLE: !Ref AttachmentsTable
           ATTACHMENTS_BUCKET: !Ref AttachmentsBucket
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: dynamodb:GetItem
               Resource: !GetAtt HandoversTable.Arn
             - Effect: Allow
               Action: dynamodb:PutItem
-              Resource:
-                - !GetAtt AttachmentsTable.Arn
-                - !GetAtt ActivityTable.Arn
+              Resource: !GetAtt AttachmentsTable.Arn
             - Effect: Allow
               Action: s3:PutObject
               Resource: !Sub '${AttachmentsBucket.Arn}/handovers/*'
@@ -391,21 +487,28 @@ Resources:
 
   GetAttachmentDownloadFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/attachments.getAttachmentDownloadHandler
       Environment:
         Variables:
+          ATTACHMENTS_TABLE: !Ref AttachmentsTable
           ATTACHMENTS_BUCKET: !Ref AttachmentsBucket
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: dynamodb:GetItem
               Resource:
                 - !GetAtt HandoversTable.Arn
                 - !GetAtt AttachmentsTable.Arn
             - Effect: Allow
-              Action: s3:GetObject
+              Action: s3:GetObjectVersion
               Resource: !Sub '${AttachmentsBucket.Arn}/handovers/*'
       Events:
         Api:
@@ -417,16 +520,21 @@ Resources:
 
   GenerateAiSummaryFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
     Properties:
-      CodeUri: ../backend/
+      CodeUri: .cache/lambda/
       Handler: dist/handlers/generateAiSummary.generateAiSummaryHandler
       Timeout: 30
       Environment:
         Variables:
-          # A non-empty sentinel bypasses the backend's hardcoded fallback.
           BEDROCK_MODEL_ID: !If [EnableBedrock, !Ref BedrockModelId, disabled]
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
             - Effect: Allow
               Action: dynamodb:GetItem
               Resource: !GetAtt HandoversTable.Arn
@@ -444,6 +552,171 @@ Resources:
             Path: /handovers/{handoverId}/ai-summary
             Method: POST
 
+  AiExitInterviewFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
+    Properties:
+      CodeUri: .cache/lambda/
+      Handler: dist/handlers/aiExitInterview.aiExitInterviewHandler
+      Timeout: 30
+      Environment:
+        Variables:
+          BEDROCK_MODEL_ID: !If [EnableBedrock, !Ref BedrockModelId, disabled]
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt HandoversTable.Arn
+            - !If
+              - EnableBedrock
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${BedrockModelId}'
+              - !Ref 'AWS::NoValue'
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /handovers/{handoverId}/ai-interview
+            Method: POST
+
+  VerifyAttachmentUploadFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
+    Properties:
+      CodeUri: .cache/lambda/
+      Handler: dist/handlers/attachments.verifyAttachmentUploadHandler
+      Environment:
+        Variables:
+          ATTACHMENTS_TABLE: !Ref AttachmentsTable
+          ACTIVITY_TABLE: !Ref ActivityTable
+          ATTACHMENTS_BUCKET: !Ref AttachmentsBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:ConditionCheckItem]
+              Resource: !GetAtt HandoversTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt AttachmentsTable.Arn
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt ActivityTable.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub '${AttachmentsBucket.Arn}/handovers/*'
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /handovers/{handoverId}/attachments/{attachmentId}/verify
+            Method: POST
+
+  GetReadinessFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
+    Properties:
+      CodeUri: .cache/lambda/
+      Handler: dist/handlers/getReadiness.getReadinessHandler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub '${HandoversTable.Arn}/index/OrganisationIndex'
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /readiness
+            Method: GET
+
+  GetRequirementsFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
+    Properties:
+      CodeUri: .cache/lambda/
+      Handler: dist/handlers/getRequirements.getRequirementsHandler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub '${HandoversTable.Arn}/index/OrganisationIndex'
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /requirements
+            Method: GET
+
+  GetSimulatorContextFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
+    Properties:
+      CodeUri: .cache/lambda/
+      Handler: dist/handlers/getSimulatorContext.getSimulatorContextHandler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /simulator/context
+            Method: GET
+
+  RunGraduationSimulationFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildProperties:
+        UseNpmCi: true
+    Properties:
+      CodeUri: .cache/lambda/
+      Handler: dist/handlers/runGraduationSimulation.runGraduationSimulationHandler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt SuccessionTable.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub '${HandoversTable.Arn}/index/OrganisationIndex'
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /simulator/run
+            Method: POST
+
 Outputs:
   ApiUrl:
     Description: HTTP API Gateway endpoint URL
@@ -456,3 +729,7 @@ Outputs:
     Value: !Ref AttachmentsBucket
   DeploymentRegion:
     Value: !Ref AWS::Region
+  HandoversTableName:
+    Value: !Ref HandoversTable
+  SuccessionTableName:
+    Value: !Ref SuccessionTable
