@@ -1,9 +1,8 @@
 import React, { useState } from "react";
-import { signInWithCognito } from "../auth/cognito";
+import { cognito } from "../auth/cognito";
 import { useWorkspace } from "../api/workspace";
 
 import { Avatar, Brand, DemoBanner, Icon } from "../components/Elements";
-import { Link } from "react-router-dom";
 
 function TransferIllustration() {
   return (
@@ -41,27 +40,34 @@ interface SignInPageProps {
   sessionError?: string;
   onSelectIdentity?: (id: string) => void;
   unavailableReason?: string;
-  onSignedIn: () => void;
 }
 
-export const SignInPage: React.FC<SignInPageProps> = ({ onSignedIn, unavailableReason, onSelectIdentity, sessionError }) => {
+export const SignInPage: React.FC<SignInPageProps> = ({ unavailableReason, onSelectIdentity, sessionError }) => {
   const { demo } = useWorkspace();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (unavailableReason) return;
+    if (demo || unavailableReason || loading) return;
+    if (newPassword && password !== confirmation) {
+      setError("Passwords do not match.");
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
-      await signInWithCognito(email.trim(), password);
-      onSignedIn();
+      const next = await cognito.authenticate(newPassword ? { newPassword: password } : { email, password });
+      setNewPassword(next === "new-password");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Sign in failed.");
     } finally {
+      setPassword("");
+      setConfirmation("");
       setLoading(false);
     }
   };
@@ -95,22 +101,37 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onSignedIn, unavailableR
             </div>
             <p className="login-note"><Icon name="local" size={17} />Demo handovers stay in this browser. No password required.</p>
           </> : <>
-            <h1>Sign in</h1>
-            <p className={unavailableReason ? "notice" : ""}>{unavailableReason || "Access your handovers."}</p>
+            <h1>{newPassword ? "Choose a new password" : "Sign in"}</h1>
+            <p className={unavailableReason ? "notice" : ""}>
+              {unavailableReason || (newPassword
+                ? "Replace your temporary password to finish signing in."
+                : "Access your handovers with your Cognito account.")}
+            </p>
+            {sessionError && !newPassword && !error && <p role="alert">{sessionError}</p>}
             <form onSubmit={handleSubmit}>
               <label>Email
-                <input type="email" disabled={!!unavailableReason} autoComplete="username"
+                <input type="email" disabled={loading || newPassword || !!unavailableReason} autoComplete="username"
                   value={email} onChange={e => setEmail(e.target.value)} required />
               </label>
-              <label>Password
-                <input type="password" disabled={!!unavailableReason} autoComplete="current-password"
+              <label>{newPassword ? "New password" : "Password"}
+                <input key={String(newPassword)} type="password" disabled={loading || !!unavailableReason}
+                  autoComplete={newPassword ? "new-password" : "current-password"}
                   value={password} onChange={e => setPassword(e.target.value)} required />
               </label>
+              {newPassword && <label>Confirm new password
+                <input type="password" disabled={loading} autoComplete="new-password"
+                  value={confirmation} onChange={e => setConfirmation(e.target.value)} required />
+              </label>}
               {error && <p role="alert">{error}</p>}
               <button type="submit" disabled={loading || !!unavailableReason}>
-                {loading ? "Signing in…" : "Sign in"}
+                {loading ? "Signing in…" : newPassword ? "Update password and sign in" : "Sign in"}
               </button>
-              <Link to="/"><Icon name="back" />Back to overview</Link>
+              {newPassword && <button type="button" className="quiet" disabled={loading} onClick={() => {
+                setNewPassword(false);
+                setPassword("");
+                setConfirmation("");
+                setError(null);
+              }}>Back to sign in</button>}
             </form>
           </>}
         </section>

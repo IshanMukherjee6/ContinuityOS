@@ -88,6 +88,16 @@
 .profile small { display: block; margin-top: 2px; }
 .profile select { position: absolute; inset: 0; opacity: 0; height: 100%; }
 .profile:hover { color: var(--accent); }
+.profile.live-profile { overflow-wrap: anywhere; max-width: 52%; color: var(--navy); }
+.session-state {
+  min-height: 100dvh;
+  display: grid;
+  gap: 18px;
+  place-content: center;
+  justify-items: center;
+  padding: 24px;
+  text-align: center;
+}
 .content { padding: 36px var(--gutter) 60px; margin: auto; max-width: 1500px; outline: none; }
 .shell :focus-visible { scroll-margin-top: 150px; }
 .signin { min-height: 100dvh; display: grid; grid-template-columns: 46% 54%; }

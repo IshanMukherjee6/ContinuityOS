@@ -12,13 +12,12 @@ const intelligence: { label: string; icon: IconName; path?: string }[] = [
 
 interface ShellProps {
   children: ReactNode;
-  identity?: { id: string; name: string; role: string };
   onSelect: (id: string | null) => void;
   onReset: () => void;
 }
 
-export function AppShell({ children, identity, onSelect, onReset }: ShellProps) {
-  const { demo } = useWorkspace();
+export function AppShell({ children, onSelect, onReset }: ShellProps) {
+  const { demo, identity } = useWorkspace();
   const { pathname } = useLocation();
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -77,7 +76,10 @@ export function AppShell({ children, identity, onSelect, onReset }: ShellProps) 
               {demo.members.map(m => <option key={m.id} value={m.id}>{m.name} · {m.role}</option>)}
             </select>
           </label>
-        ) : <Link to="/sign-in">Sign in</Link>}
+        ) : identity && <div className="profile live-profile">
+          <Avatar name={identity.name} />
+          <span>{identity.name}</span>
+        </div>}
       </header>
       <div className="content" ref={content} tabIndex={-1}>{children}</div>
     </div>
