@@ -1,25 +1,58 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Handover Vault — Serverless MVP on AWS (Cognito, API Gateway, Lambda, DynamoDB, S3, Bedrock)
+Description: ContinuityOS - Handover Vault
+
+Parameters:
+  FrontendOrigin:
+    Type: String
+    Description: Approved HTTPS web origin without a path or trailing slash
+    AllowedPattern: '^https://[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[0-9]{1,5})?$'
+  DevelopmentOrigin:
+    Type: String
+    Description: Optional local Vite origin for an approved development stack
+    Default: ''
+    AllowedValues:
+      - ''
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+  BedrockModelId:
+    Type: String
+    Description: Approved regional Anthropic Messages foundation model ID. Leave empty to withhold invocation permissions.
+    Default: ''
+    AllowedPattern: '^$|^anthropic\.claude-[A-Za-z0-9.-]+:[0-9]+$'
+
+Conditions:
+  IncludeDevelopmentOrigin: !Not [!Equals [!Ref DevelopmentOrigin, '']]
+  EnableBedrock: !Not [!Equals [!Ref BedrockModelId, '']]
 
 Globals:
   Function:
-    Runtime: nodejs20.x
+    Runtime: nodejs22.x
     Timeout: 15
     MemorySize: 256
+    LoggingConfig:
+      LogGroup: !Ref FunctionLogs
+    Tags:
+      Project: ContinuityOS
     Environment:
       Variables:
         HANDOVERS_TABLE: !Ref HandoversTable
         ATTACHMENTS_TABLE: !Ref AttachmentsTable
         ACTIVITY_TABLE: !Ref ActivityTable
-        ATTACHMENTS_BUCKET: !Ref AttachmentsBucket
-        BEDROCK_MODEL_ID: anthropic.claude-3-haiku-20240307-v1:0
 
 Resources:
+  FunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/continuityos/${AWS::StackName}/functions'
+      RetentionInDays: 7
+
   UserPool:
     Type: AWS::Cognito::UserPool
     Properties:
-      UserPoolName: HandoverVaultUsers
+      UserPoolTier: LITE
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
       AutoVerifiedAttributes:
         - email
       UsernameAttributes:
@@ -31,6 +64,15 @@ Resources:
       UserPoolId: !Ref UserPool
       ClientName: HandoverVaultWebClient
       GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 30
+      IdTokenValidity: 30
+      RefreshTokenValidity: 1
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
       ExplicitAuthFlows:
         - ALLOW_USER_SRP_AUTH
         - ALLOW_REFRESH_TOKEN_AUTH
@@ -38,9 +80,17 @@ Resources:
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+      RouteSettings:
+        'POST /handovers/{handoverId}/ai-summary':
+          ThrottlingRateLimit: 1
+          ThrottlingBurstLimit: 2
       CorsConfiguration:
         AllowOrigins:
-          - "*"
+          - !Ref FrontendOrigin
+          - !If [IncludeDevelopmentOrigin, !Ref DevelopmentOrigin, !Ref 'AWS::NoValue']
         AllowHeaders:
           - Authorization
           - Content-Type
@@ -54,6 +104,9 @@ Resources:
         Authorizers:
           CognitoJwtAuthorizer:
             IdentitySource: "$request.header.Authorization"
+            # Cognito SRP access tokens carry this self-service scope. It grants no app role.
+            AuthorizationScopes:
+              - aws.cognito.signin.user.admin
             JwtConfiguration:
               issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"
               audience:
@@ -62,7 +115,6 @@ Resources:
   HandoversTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: HandoverVault-Handovers
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: handover_id
@@ -91,7 +143,6 @@ Resources:
   AttachmentsTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: HandoverVault-Attachments
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: handover_id
@@ -107,7 +158,6 @@ Resources:
   ActivityTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: HandoverVault-Activity
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: handover_id
@@ -123,6 +173,17 @@ Resources:
   AttachmentsBucket:
     Type: AWS::S3::Bucket
     Properties:
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Ref FrontendOrigin
+              - !If [IncludeDevelopmentOrigin, !Ref DevelopmentOrigin, !Ref 'AWS::NoValue']
+            AllowedMethods: [PUT, GET, HEAD]
+            AllowedHeaders: [Content-Type]
+            MaxAge: 300
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -133,16 +194,37 @@ Resources:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
 
+  AttachmentsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AttachmentsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt AttachmentsBucket.Arn
+              - !Sub '${AttachmentsBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+                aws:PrincipalIsAWSService: 'false'
+
   CreateHandoverFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../backend/
       Handler: dist/handlers/createHandover.createHandoverHandler
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref HandoversTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ActivityTable
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource:
+                - !GetAtt HandoversTable.Arn
+                - !GetAtt ActivityTable.Arn
       Events:
         Api:
           Type: HttpApi
@@ -157,8 +239,12 @@ Resources:
       CodeUri: ../backend/
       Handler: dist/handlers/listHandovers.listHandoversHandler
       Policies:
-        - DynamoDBReadPolicy:
-            TableName: !Ref HandoversTable
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource:
+                - !Sub '${HandoversTable.Arn}/index/SenderIndex'
+                - !Sub '${HandoversTable.Arn}/index/StatusIndex'
       Events:
         Api:
           Type: HttpApi
@@ -173,12 +259,15 @@ Resources:
       CodeUri: ../backend/
       Handler: dist/handlers/getHandover.getHandoverHandler
       Policies:
-        - DynamoDBReadPolicy:
-            TableName: !Ref HandoversTable
-        - DynamoDBReadPolicy:
-            TableName: !Ref AttachmentsTable
-        - DynamoDBReadPolicy:
-            TableName: !Ref ActivityTable
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt HandoversTable.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource:
+                - !GetAtt AttachmentsTable.Arn
+                - !GetAtt ActivityTable.Arn
       Events:
         Api:
           Type: HttpApi
@@ -193,10 +282,13 @@ Resources:
       CodeUri: ../backend/
       Handler: dist/handlers/updateHandover.updateHandoverHandler
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref HandoversTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ActivityTable
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt HandoversTable.Arn
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt ActivityTable.Arn
       Events:
         Api:
           Type: HttpApi
@@ -211,10 +303,13 @@ Resources:
       CodeUri: ../backend/
       Handler: dist/handlers/shareHandover.shareHandoverHandler
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref HandoversTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ActivityTable
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt HandoversTable.Arn
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt ActivityTable.Arn
       Events:
         Api:
           Type: HttpApi
@@ -229,10 +324,13 @@ Resources:
       CodeUri: ../backend/
       Handler: dist/handlers/acknowledgeHandover.acknowledgeHandoverHandler
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref HandoversTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ActivityTable
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt HandoversTable.Arn
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt ActivityTable.Arn
       Events:
         Api:
           Type: HttpApi
@@ -247,10 +345,13 @@ Resources:
       CodeUri: ../backend/
       Handler: dist/handlers/archiveHandover.archiveHandoverHandler
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref HandoversTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ActivityTable
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt HandoversTable.Arn
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !GetAtt ActivityTable.Arn
       Events:
         Api:
           Type: HttpApi
@@ -264,15 +365,22 @@ Resources:
     Properties:
       CodeUri: ../backend/
       Handler: dist/handlers/attachments.createAttachmentUploadHandler
+      Environment:
+        Variables:
+          ATTACHMENTS_BUCKET: !Ref AttachmentsBucket
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref HandoversTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref AttachmentsTable
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ActivityTable
-        - S3WritePolicy:
-            BucketName: !Ref AttachmentsBucket
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt HandoversTable.Arn
+            - Effect: Allow
+              Action: dynamodb:PutItem
+              Resource:
+                - !GetAtt AttachmentsTable.Arn
+                - !GetAtt ActivityTable.Arn
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub '${AttachmentsBucket.Arn}/handovers/*'
       Events:
         Api:
           Type: HttpApi
@@ -286,13 +394,19 @@ Resources:
     Properties:
       CodeUri: ../backend/
       Handler: dist/handlers/attachments.getAttachmentDownloadHandler
+      Environment:
+        Variables:
+          ATTACHMENTS_BUCKET: !Ref AttachmentsBucket
       Policies:
-        - DynamoDBReadPolicy:
-            TableName: !Ref HandoversTable
-        - DynamoDBReadPolicy:
-            TableName: !Ref AttachmentsTable
-        - S3ReadPolicy:
-            BucketName: !Ref AttachmentsBucket
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource:
+                - !GetAtt HandoversTable.Arn
+                - !GetAtt AttachmentsTable.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub '${AttachmentsBucket.Arn}/handovers/*'
       Events:
         Api:
           Type: HttpApi
@@ -307,14 +421,21 @@ Resources:
       CodeUri: ../backend/
       Handler: dist/handlers/generateAiSummary.generateAiSummaryHandler
       Timeout: 30
+      Environment:
+        Variables:
+          # A non-empty sentinel bypasses the backend's hardcoded fallback.
+          BEDROCK_MODEL_ID: !If [EnableBedrock, !Ref BedrockModelId, disabled]
       Policies:
-        - DynamoDBReadPolicy:
-            TableName: !Ref HandoversTable
         - Statement:
             - Effect: Allow
-              Action:
-                - bedrock:InvokeModel
-              Resource: "*"
+              Action: dynamodb:GetItem
+              Resource: !GetAtt HandoversTable.Arn
+            - !If
+              - EnableBedrock
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${BedrockModelId}'
+              - !Ref 'AWS::NoValue'
       Events:
         Api:
           Type: HttpApi
@@ -333,3 +454,5 @@ Outputs:
     Value: !Ref UserPoolClient
   AttachmentsBucketName:
     Value: !Ref AttachmentsBucket
+  DeploymentRegion:
+    Value: !Ref AWS::Region
