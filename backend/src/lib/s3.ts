@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const s3Client = new S3Client({});
@@ -32,4 +32,31 @@ export async function createPresignedDownloadUrl(
   });
 
   return getSignedUrl(s3Client, command, { expiresIn: PRESIGNED_TTL_SECONDS });
+}
+
+export interface HeadObjectMetadata {
+  contentLength?: number;
+  contentType?: string;
+}
+
+export async function headAttachmentObject(key: string): Promise<HeadObjectMetadata | null> {
+  try {
+    const response = await s3Client.send(
+      new HeadObjectCommand({
+        Bucket: ATTACHMENTS_BUCKET,
+        Key: key,
+      })
+    );
+    return {
+      contentLength: response.ContentLength,
+      contentType: response.ContentType,
+    };
+  } catch (err: unknown) {
+    const name = (err as { name?: string })?.name;
+    const statusCode = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    if (name === "NotFound" || name === "NoSuchKey" || statusCode === 404) {
+      return null;
+    }
+    throw err;
+  }
 }

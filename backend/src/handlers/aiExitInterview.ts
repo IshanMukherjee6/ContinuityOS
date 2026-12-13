@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
-import { assertCanReadHandover, getAuthenticatedUser, HttpError } from "../lib/auth";
+import { assertCanEditHandover, getAuthenticatedUser, HttpError } from "../lib/auth";
 import { getHandoverById } from "../lib/dynamo";
 import {
   buildInterviewPrompt,
@@ -31,7 +31,7 @@ export async function aiExitInterviewHandler(
       throw new HttpError(404, "NOT_FOUND", "Handover not found.");
     }
 
-    assertCanReadHandover(user.userId, handover);
+    assertCanEditHandover(user.userId, handover);
 
     const parsedBody = event.body ? JSON.parse(event.body) : {};
     const input = validateInterviewRequest(parsedBody);
