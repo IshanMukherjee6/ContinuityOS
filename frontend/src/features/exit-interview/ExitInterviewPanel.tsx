@@ -156,6 +156,7 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
   return (
     <section aria-label="AI Exit Interview" className="exit-interview-panel">
       <header>
+        <p className="eyebrow">Guided Knowledge Capture</p>
         <h3>{category}</h3>
         <p>
           AI-generated items are <strong>draft suggestions only</strong> until you review and
@@ -177,9 +178,12 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
 
       {response?.status !== "ready_for_review" && (
         <div className="exit-interview-question-box">
-          <p>
-            <strong>Question:</strong> {currentQuestion}
-          </p>
+          <div>
+            <span className="eyebrow">Question</span>
+            <p className="exit-interview-prompt">
+              <strong>Question:</strong> {currentQuestion}
+            </p>
+          </div>
           <textarea
             aria-label="Your answer"
             value={answer}
@@ -193,11 +197,11 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
             <button type="button" onClick={() => handleTurn(false)} disabled={loading}>
               {loading ? "Submitting..." : "Submit Answer"}
             </button>
-            <button type="button" onClick={() => handleTurn(true)} disabled={loading}>
+            <button type="button" className="secondary" onClick={() => handleTurn(true)} disabled={loading}>
               Finish Interview
             </button>
             {onCancel && (
-              <button type="button" onClick={onCancel} disabled={loading}>
+              <button type="button" className="quiet" onClick={onCancel} disabled={loading}>
                 Cancel
               </button>
             )}
@@ -205,20 +209,29 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
         </div>
       )}
 
-      {response?.status === "ready_for_review" && <button type="button" className="quiet" onClick={onCancel}>Close interview</button>}
+      {response?.status === "ready_for_review" && (
+        <button type="button" className="quiet" onClick={onCancel}>Close interview</button>
+      )}
+
       {response && (
         <div className="exit-interview-results">
           {response.summary && (
-            <div>
+            <div className="exit-interview-summary-card">
               <h3>Suggested Summary (Draft)</h3>
               <p>{response.summary}</p>
-              <label><input type="checkbox" checked={approveSummary}
-                onChange={event => setApproveSummary(event.target.checked)} />Approve summary</label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={approveSummary}
+                  onChange={event => setApproveSummary(event.target.checked)}
+                />
+                Approve summary
+              </label>
             </div>
           )}
 
           {response.missingRequirements.length > 0 && (
-            <div>
+            <div className="exit-interview-missing-card">
               <h3>Missing Requirements</h3>
               <ul>
                 {response.missingRequirements.map((req) => (
@@ -234,23 +247,47 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
             <div>
               <h3>Suggested Knowledge Items (Review Required)</h3>
               {suggestions.map((item) => (
-                <div key={item.id} className="exit-interview-suggestion">
-                  <h4>{item.title}</h4>
+                <div
+                  key={item.id}
+                  className="exit-interview-suggestion"
+                  data-review={item.reviewStatus}
+                >
+                  <div className="exit-interview-suggestion-head">
+                    <h4>{item.title}</h4>
+                    <span
+                      className="badge"
+                      data-status={
+                        item.reviewStatus === "accepted"
+                          ? "Acknowledged"
+                          : item.reviewStatus === "rejected"
+                            ? "Missing"
+                            : "Draft"
+                      }
+                    >
+                      {item.reviewStatus === "accepted"
+                        ? "Accepted"
+                        : item.reviewStatus === "rejected"
+                          ? "Rejected"
+                          : "Pending review"}
+                    </span>
+                  </div>
                   <textarea
                     aria-label={`Edit ${item.title}`}
                     value={item.content}
                     onChange={(e) => updateSuggestionContent(item.id, e.target.value)}
                     rows={3}
                   />
-                  <div>
+                  <div className="exit-interview-suggestion-actions">
                     <button
                       type="button"
+                      className={item.reviewStatus === "accepted" ? "kd-btn-sm" : "secondary kd-btn-sm"}
                       onClick={() => updateSuggestionStatus(item.id, "accepted")}
                     >
                       {item.reviewStatus === "accepted" ? "Accepted" : "Accept"}
                     </button>
                     <button
                       type="button"
+                      className="quiet kd-btn-sm"
                       onClick={() => updateSuggestionStatus(item.id, "rejected")}
                     >
                       {item.reviewStatus === "rejected" ? "Rejected" : "Reject"}
@@ -258,8 +295,11 @@ export const ExitInterviewPanel: React.FC<ExitInterviewPanelProps> = ({
                   </div>
                 </div>
               ))}
-              <button type="button" onClick={handleApproveAllAccepted}
-                disabled={loading || (!approveSummary && !suggestions.some(s => s.reviewStatus === "accepted"))}>
+              <button
+                type="button"
+                onClick={handleApproveAllAccepted}
+                disabled={loading || (!approveSummary && !suggestions.some(s => s.reviewStatus === "accepted"))}
+              >
                 Add approved suggestions to editor
               </button>
             </div>

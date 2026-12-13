@@ -77,7 +77,14 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
       </main>
     );
   }
-  if (loading) return <p>Loading handover...</p>;
+  if (loading) {
+    return (
+      <main className="panel loading-panel" role="status" aria-busy="true">
+        <div className="loading-bar" aria-hidden="true" />
+        <p>Loading handover...</p>
+      </main>
+    );
+  }
   if (error || !detail) return (
     <main className="panel empty">
       <p role="alert">{error || "Handover not found."}</p>
@@ -101,7 +108,6 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
     />
   );
 
-
   const stamp = (date: string) => new Date(date).toLocaleString(undefined, {
     day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
   });
@@ -114,8 +120,8 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
         <div>
           <div className="metadata">
             <StatusBadge status={handover.status} />
-            {handover.category && <span>{handover.category}</span>}
-            {handover.priority && <span>{handover.priority} priority</span>}
+            {handover.category && <span className="meta-chip">{handover.category}</span>}
+            {handover.priority && <span className="meta-chip">{handover.priority} priority</span>}
           </div>
           <h1>{handover.title || "Untitled draft"}</h1>
           {handover.description && <p>{handover.description}</p>}
@@ -130,10 +136,16 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
         )}
       </header>
 
-      {handover.status === "Acknowledged" && <p className="after-transfer">
-        <Link to="/knowledge-debt">View updated Knowledge Debt</Link>
-        <Link to="/simulator">Rerun simulator</Link>
-      </p>}
+      {handover.status === "Acknowledged" && (
+        <div className="after-transfer" role="region" aria-label="Updated continuity links">
+          <span><strong>Transfer acknowledged.</strong> Review linked requirements and rerun the simulation.</span>
+          <div className="after-transfer-links">
+            <Link to="/knowledge-debt">View updated Knowledge Debt</Link>
+            <Link to="/simulator">Rerun simulator</Link>
+          </div>
+        </div>
+      )}
+
       <div className="detail-layout">
         <div>
           <div className="panel sections">
@@ -143,16 +155,18 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
             </section>
             <section>
               <h2><Icon name="folder" />Pending tasks</h2>
-              {handover.pending_tasks.length ? <ul>
-                {handover.pending_tasks.map(t => (
-                  <li key={t.id}>
-                    <strong>{t.title}</strong> · {t.status}
-                    {t.owner && " · " + displayName(t.owner)}
-                    {t.due_date && " · Due " + t.due_date}
-                    {t.description && <p>{t.description}</p>}
-                  </li>
-                ))}
-              </ul> : <p>No pending tasks recorded.</p>}
+              {handover.pending_tasks.length ? (
+                <ul className="task-bullet-list">
+                  {handover.pending_tasks.map(t => (
+                    <li key={t.id} className="task-bullet">
+                      <strong>{t.title}</strong> &middot; {t.status}
+                      {t.owner && " · " + displayName(t.owner)}
+                      {t.due_date && " · Due " + t.due_date}
+                      {t.description && <p>{t.description}</p>}
+                    </li>
+                  ))}
+                </ul>
+              ) : <p>No pending tasks recorded.</p>}
             </section>
             <section>
               <h2><Icon name="check" />Completed work</h2>
@@ -176,7 +190,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
             </section>}
             {!!handover.requirement_ids?.length && <section>
               <h2>Linked requirements</h2>
-              <ul>{handover.requirement_ids.map(id => <li key={id}>{id}</li>)}</ul>
+              <ul className="req-chips">{handover.requirement_ids.map(id => <li key={id}>{id}</li>)}</ul>
             </section>}
             {demo ? <section><h2>Attachments</h2>
               <p>File transfers are unavailable in the local demo.</p>
@@ -184,7 +198,7 @@ export const HandoverDetailPage: React.FC<HandoverDetailPageProps> = ({
             </section> : <Attachments files={attachments} id={handoverId} editable={editable}
               onVerified={() => { setFeedback("Attachment verified."); setRevision(n => n + 1); }} />}
           </div>
-          {!demo && editable && <p>Choose Edit draft to start an AI Exit Interview.</p>}
+          {!demo && editable && <p className="notice">Choose <strong>Edit draft</strong> to start an AI Exit Interview.</p>}
           {!demo && <AiSuggestionsPanel handoverId={handover.handover_id} onAccept={setAcceptedAi} />}
           {acceptedAi && <section className="panel fields">
             <h2>Confirmed AI summary</h2><p>{acceptedAi.summary}</p>

@@ -57,13 +57,15 @@ export function DashboardPage({ overview, unavailableReason, onCreateNew, onSele
   ).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
   const recent = overview && !status && !search;
   const rows = recent ? results.slice(0, 5) : results;
+  const archivedCount = all.filter(h => h.status === "Archived").length;
+  const sharedPendingCount = all.filter(h => h.status === "Shared").length;
 
   return (
     <main>
       <header className="page-heading">
         <div>
           <h1>{overview ? "Overview" : "Handovers"}</h1>
-          <p>{overview ? "Your incoming and outgoing handovers at a glance." : "Find a draft, review a transfer or check its status."}</p>
+          <p>{overview ? "Track organisational readiness, knowledge at risk, and active handovers." : "Find a draft, review a transfer or check its status."}</p>
         </div>
         <button onClick={onCreateNew}><Icon name="plus" />New handover</button>
       </header>
@@ -77,20 +79,31 @@ export function DashboardPage({ overview, unavailableReason, onCreateNew, onSele
           <p role="alert">{error}</p>
           <button className="secondary" onClick={() => setAttempt(n => n + 1)}>Retry</button>
         </section>
-      ) : !lists ? <div className="panel empty" role="status">Loading handovers…</div> : (
+      ) : !lists ? (
+        <div className="panel loading-panel" role="status" aria-busy="true">
+          <div className="loading-bar" aria-hidden="true" />
+          <p>Loading handovers…</p>
+        </div>
+      ) : (
         <>
+          {overview && <IntelligenceSummary pendingTransfers={sharedPendingCount} onSelectHandover={onSelectHandover} />}
           {overview && (
             <section className="metrics" aria-label="Your visible handover totals, including archived records">
-              {metrics.map(metric => (
-                <div className="panel metric" key={metric.label}>
-                  <span>{metric.label}</span>
-                  <strong>{"status" in metric ? all.filter(h => h.status === metric.status).length : all.length}</strong>
-                  <span className={"tile " + metric.icon}><Icon name={metric.icon} size={21} /></span>
-                </div>
-              ))}
+              {metrics.map(metric => {
+                const count = "status" in metric ? all.filter(h => h.status === metric.status).length : all.length;
+                return (
+                  <div className="panel metric" key={metric.label}>
+                    <span>{metric.label}</span>
+                    <strong>{count}</strong>
+                    <span className={"tile " + metric.icon}><Icon name={metric.icon} size={20} /></span>
+                    {metric.label === "Total visible" && archivedCount > 0 && (
+                      <small>Includes {archivedCount} archived</small>
+                    )}
+                  </div>
+                );
+              })}
             </section>
           )}
-          {overview && <IntelligenceSummary />}
           <section className="panel vault" aria-label="Handover list">
             {overview && <header className="panel-head">
               <h2>{recent ? "Recent handovers" : "Matching handovers"}</h2>
@@ -159,8 +172,14 @@ export function DashboardPage({ overview, unavailableReason, onCreateNew, onSele
   );
 }
 
-function IntelligenceSummary() {
-  const { intelligence, demo } = useWorkspace();
+function IntelligenceSummary({
+  pendingTransfers,
+  onSelectHandover,
+}: {
+  pendingTransfers: number;
+  onSelectHandover: (handoverId: string) => void;
+}) {
+  const { intelligence } = useWorkspace();
   const [report, setReport] = useState<ReadinessReport>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -170,18 +189,113 @@ function IntelligenceSummary() {
     }).catch(() => { if (active) setError("Readiness unavailable. Open Knowledge Debt to retry."); });
     return () => { active = false; };
   }, [intelligence]);
-  return <section className="panel intelligence-summary" aria-label="Succession overview">
-    <div>
-      <h2><Icon name="chart" />Succession readiness{demo && <small>Fictional demo</small>}</h2>
-      {error ? <p role="alert">{error}</p> : !report ? <p role="status">Loading readiness...</p>
-        : !report.configured ? <p>No knowledge requirements configured.</p>
-        : <div className="scores">
-          <span><strong>{report.overall_readiness}%</strong> ready</span>
-          <span><strong>{report.knowledge_debt}%</strong> Knowledge Debt</span>
-          <span><strong>{report.missing_critical_requirements.length}</strong> critical gaps</span>
-        </div>}
-    </div>
-    <div><Link to="/knowledge-debt">Review knowledge gaps <Icon name="chevron" /></Link>
-      <Link to="/simulator">Simulate departures <Icon name="chevron" /></Link></div>
-  </section>;
+
+  const topGap = report?.missing_critical_requirements[0];
+  const readinessTone =
+    !report?.configured ? "" :
+    report.risk_level === "ready" ? "intelligence-stat--ready" :
+    report.risk_level === "critical" ? "intelligence-stat--critical" : "intelligence-stat--warning";
+
+  return (
+    <section className="panel intelligence-hero" aria-label="Succession overview">
+      <div className="intelligence-hero-top">
+        <div>
+          <div className="intelligence-hero-title">
+            <Icon name="chart" />
+            <h2>Succession readiness</h2>
+          </div>
+          <p className="intelligence-hero-sub">
+            {report?.configured
+              ? `${report.organisation_name} · Only successor-acknowledged transfers count toward readiness.`
+              : "Organisational readiness and departure risk overview."}
+          </p>
+        </div>
+        <div className="intelligence-hero-actions">
+          <Link className="hero-action-btn primary" to="/knowledge-debt">
+            Review knowledge gaps <Icon name="chevron" size={16} />
+          </Link>
+          <Link className="hero-action-btn" to="/simulator">
+            Simulate departures <Icon name="chevron" size={16} />
+          </Link>
+        </div>
+      </div>
+
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !report ? (
+        <div className="loading-panel" role="status" aria-busy="true">
+          <div className="loading-bar" aria-hidden="true" />
+          <p>Loading readiness...</p>
+        </div>
+      ) : !report.configured ? (
+        <p>No knowledge requirements configured.</p>
+      ) : (
+        <>
+          <div className="intelligence-stat-grid">
+            <div className={`intelligence-stat ${readinessTone}`}>
+              <span className="intelligence-stat-label">Organisation readiness</span>
+              <strong className="intelligence-stat-value">{report.overall_readiness ?? 0}%</strong>
+              <span className="intelligence-stat-note">
+                {report.acknowledged_weight} / {report.total_weight} weight pts acknowledged
+              </span>
+            </div>
+
+            <div className="intelligence-stat intelligence-stat--warning">
+              <span className="intelligence-stat-label">Knowledge Debt</span>
+              <strong className="intelligence-stat-value">{report.knowledge_debt ?? 0}%</strong>
+              <span className="intelligence-stat-note">Unacknowledged knowledge weight</span>
+            </div>
+
+            <div className={`intelligence-stat ${report.missing_critical_requirements.length > 0 ? "intelligence-stat--critical" : "intelligence-stat--ready"}`}>
+              <span className="intelligence-stat-label">Critical missing knowledge</span>
+              <strong className="intelligence-stat-value">{report.missing_critical_requirements.length}</strong>
+              <span className="intelligence-stat-note">Requires documented acknowledgement</span>
+            </div>
+
+            <div className="intelligence-stat">
+              <span className="intelligence-stat-label">Your pending acknowledgements</span>
+              <strong className="intelligence-stat-value">{pendingTransfers}</strong>
+              <span className="intelligence-stat-note">Visible shared handovers awaiting sign-off</span>
+            </div>
+          </div>
+
+          <div className="intelligence-progress-row">
+            <div className="intelligence-progress-meta">
+              <span>Weighted handover coverage across {report.departments.length} departments</span>
+              <strong>{report.overall_readiness ?? 0}% ready &middot; {report.knowledge_debt ?? 0}% debt</strong>
+            </div>
+            <div
+              className="kd-bar-track"
+              role="progressbar"
+              aria-valuenow={report.overall_readiness ?? 0}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Overall organisation readiness"
+            >
+              <div
+                className="kd-bar-fill"
+                data-risk={report.risk_level}
+                style={{ width: `${report.overall_readiness ?? 0}%` }}
+              />
+            </div>
+          </div>
+
+          {topGap && (
+            <div className="intelligence-alert-strip">
+              <span>
+                <strong>Critical gap:</strong> {topGap.title} ({topGap.department_name} &middot; {topGap.weight} pts &middot; {topGap.status})
+              </span>
+              {topGap.resolved_handover_id ? (
+                <button type="button" className="secondary kd-btn-sm" onClick={() => onSelectHandover(topGap.resolved_handover_id!)}>
+                  Open handover
+                </button>
+              ) : (
+                <Link className="hero-action-btn" to="/knowledge-debt">Address gap</Link>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
 }
