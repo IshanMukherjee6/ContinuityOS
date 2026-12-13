@@ -323,6 +323,28 @@ Resources:
             Path: /handovers/{handoverId}/ai-summary
             Method: POST
 
+  AiExitInterviewFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: dist/handlers/aiExitInterview.aiExitInterviewHandler
+      Timeout: 30
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref HandoversTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: "*"
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /handovers/{handoverId}/ai-interview
+            Method: POST
+
 Outputs:
   ApiUrl:
     Description: HTTP API Gateway endpoint URL

@@ -84,6 +84,48 @@ export interface AiSummaryOutput {
   missing_information: string[];
 }
 
+export interface InterviewRequirement {
+  requirement_id: string;
+  label: string;
+  importance?: "Required" | "Recommended";
+  criticality?: "Low" | "Medium" | "High" | "Critical";
+}
+
+export interface InterviewTurn {
+  question: string;
+  answer: string;
+}
+
+export interface AiExitInterviewRequest {
+  category: string;
+  requirements: InterviewRequirement[];
+  currentAnswer: string;
+  history: InterviewTurn[];
+  finishRequested?: boolean;
+}
+
+export interface AiKnowledgeItemSuggestion {
+  title: string;
+  requirement_id: string | null;
+  content: string;
+  source_turn_index: number;
+}
+
+export interface AiMissingRequirement {
+  requirement_id: string;
+  reason: string;
+  suggested_follow_up: string | null;
+}
+
+export interface AiExitInterviewResponse {
+  status: "continue" | "ready_for_review";
+  nextQuestion: string | null;
+  summary: string;
+  knowledgeItems: AiKnowledgeItemSuggestion[];
+  missingRequirements: AiMissingRequirement[];
+  warnings: string[];
+}
+
 export interface ApiError {
   error: string;
   message: string;

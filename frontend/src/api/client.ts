@@ -1,4 +1,6 @@
 import type {
+  AiExitInterviewRequest,
+  AiExitInterviewResponse,
   AiSummaryOutput,
   CreateOrUpdateHandoverInput,
   Handover,
@@ -89,4 +91,17 @@ export async function requestAiSummary(
   return apiRequest<AiSummaryOutput>(`/handovers/${handoverId}/ai-summary`, {
     method: "POST",
   });
+}
+
+export async function submitAiExitInterviewTurn(
+  handoverId: string,
+  payload: AiExitInterviewRequest
+): Promise<AiExitInterviewResponse> {
+  return apiRequest<AiExitInterviewResponse>(
+    `/handovers/${handoverId}/ai-interview`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
 }
